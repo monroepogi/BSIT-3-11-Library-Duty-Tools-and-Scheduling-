@@ -94,8 +94,10 @@ export async function configureVitsApp(
   );
   app.useGlobalFilters(new ApiExceptionFilter());
 
-  const doc = createVitsOpenApiDocument(app);
-  SwaggerModule.setup('v1/docs', app, doc);
+  if (process.env['VERCEL'] !== '1' && process.env['NODE_ENV'] !== 'production') {
+    const doc = createVitsOpenApiDocument(app);
+    SwaggerModule.setup('v1/docs', app, doc);
+  }
 
   return cfg;
 }

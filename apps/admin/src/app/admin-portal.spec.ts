@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AUTH_SESSION_PORT, provideVitsNetwork } from '@vits/shared-network';
 import type { ComplianceReportDto, UserProfileDto } from '@vits/shared-types';
 import { environment } from '../environments/environment';
-import { AdminApiService, parseUsersCsv } from './core/admin-api.service';
+import { AdminApiService, parseUsersCsv, parseUsersJson } from './core/admin-api.service';
 import { adminAuthGuard, adminRoleGuard } from './core/admin-auth.guards';
 import { AdminAuthService } from './core/admin-auth.service';
 import { AnalyticsPage } from './features/analytics/analytics.page';
@@ -154,6 +154,29 @@ describe('Bulk CSV User Import Parser & AdminApiService', () => {
     const result = await importPromise;
     expect(result.importedCount).toBe(1);
     expect(result.skippedCount).toBe(1);
+
+    const jsonRows = parseUsersJson(
+      JSON.stringify([
+        {
+          universityId: '2025-99010',
+          fullName: 'Marco Cruz',
+          email: 'marco.cruz@university.edu',
+          role: 'oic',
+          department: 'BS CS',
+        },
+        {
+          universityId: '',
+          fullName: 'Bad User',
+          email: 'invalid',
+          role: 'guest',
+          department: '',
+        },
+      ]),
+    );
+    expect(jsonRows).toHaveLength(2);
+    expect(jsonRows[0].errors).toHaveLength(0);
+    expect(jsonRows[0].role).toBe('oic');
+    expect(jsonRows[1].errors.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -169,15 +192,27 @@ describe('Key Admin Components', () => {
     dashFixture.detectChanges();
     const dashReq = httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/reports/compliance`);
     dashReq.flush(SAMPLE_REPORT);
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/database/health`).flush({
+      mode: 'postgres',
+      activeDb: 'primary',
+      autoFailover: true,
+      primarySimulatedDown: false,
+      primary: { configured: true, reachable: true, latencyMs: 42 },
+      backup: { configured: true, reachable: true, latencyMs: 115 },
+    });
+    await new Promise((r) => setTimeout(r, 0));
     await dashFixture.whenStable();
     dashFixture.detectChanges();
     expect(dashFixture.nativeElement.textContent).toContain('Compliance Dashboard');
+    expect(dashFixture.nativeElement.textContent).toContain('Database Connection & Failover');
     expect(dashFixture.nativeElement.textContent).toContain('Periodicals & Serials');
 
     const usersFixture = TestBed.createComponent(UsersPage);
     usersFixture.detectChanges();
     const usersReq = httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/users`);
     usersReq.flush({ users: [ADMIN_USER] });
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/sections`).flush({ sections: [] });
+    await new Promise((r) => setTimeout(r, 0));
     await usersFixture.whenStable();
     usersFixture.detectChanges();
     expect(usersFixture.nativeElement.textContent).toContain('User Management');

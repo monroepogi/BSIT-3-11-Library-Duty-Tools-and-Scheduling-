@@ -108,6 +108,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           `INSERT INTO public.users (id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
            ON CONFLICT (id) DO UPDATE SET
+             university_id = EXCLUDED.university_id,
              email = EXCLUDED.email,
              full_name = EXCLUDED.full_name,
              role = EXCLUDED.role,

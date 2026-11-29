@@ -61,7 +61,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
   const { expressHandler, bridge } = await cachedRuntimePromise;
   const url = req.url ?? '';
-  if (req.method !== 'OPTIONS' && !url.startsWith('/v1/health')) {
+  if (
+    req.method !== 'OPTIONS' &&
+    !url.startsWith('/v1/health') &&
+    !url.startsWith('/v1/admin/database/')
+  ) {
     await bridge.refreshForRequest();
   }
   expressHandler(req, res);

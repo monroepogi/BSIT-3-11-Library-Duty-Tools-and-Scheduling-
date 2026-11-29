@@ -20,6 +20,7 @@ export interface DualDatabaseHealth {
   mode: 'postgres' | 'in-memory';
   activeDb: ActiveDatabaseTarget;
   autoFailover: boolean;
+  primarySimulatedDown?: boolean;
   primary: DatabaseTargetStatus;
   backup: DatabaseTargetStatus;
 }
@@ -46,6 +47,7 @@ export class DualSupabaseService implements QueryExecutor, OnModuleDestroy {
   private primaryPool: Pool | null = null;
   private backupPool: Pool | null = null;
   private activeTarget: ActiveDatabaseTarget;
+  private primarySimulatedDown = false;
   private mirrorChain: Promise<void> = Promise.resolve();
 
   constructor(@Optional() configOverride?: ApiConfig) {
@@ -72,6 +74,14 @@ export class DualSupabaseService implements QueryExecutor, OnModuleDestroy {
     return this.activeTarget;
   }
 
+  isPrimarySimulatedDown(): boolean {
+    return this.primarySimulatedDown;
+  }
+
+  setPrimarySimulatedDown(disabled: boolean): void {
+    this.primarySimulatedDown = disabled;
+  }
+
   switchActiveDb(target: ActiveDatabaseTarget): void {
     if (target === 'backup' && !this.backupPool) {
       throw new Error('Cannot switch to backup database: DATABASE_URL_BACKUP is not configured.');
@@ -94,6 +104,9 @@ export class DualSupabaseService implements QueryExecutor, OnModuleDestroy {
     }
 
     try {
+      if (this.activeTarget === 'primary' && this.primarySimulatedDown) {
+        throw new Error('Primary database manually disabled for failover test.');
+      }
       const res: QueryResult<R> = await activePool.query<R>(sql, params);
       return { rows: res.rows, rowCount: res.rowCount ?? res.rows.length };
     } catch (err) {
@@ -157,13 +170,21 @@ export class DualSupabaseService implements QueryExecutor, OnModuleDestroy {
         mode: 'in-memory',
         activeDb: this.activeTarget,
         autoFailover: this.cfg.dbAutoFailover,
+        primarySimulatedDown: this.primarySimulatedDown,
         primary: { configured: false, reachable: false, latencyMs: null },
         backup: { configured: false, reachable: false, latencyMs: null },
       };
     }
 
     const [primary, backup] = await Promise.all([
-      this.probePool(this.primaryPool),
+      this.primarySimulatedDown
+        ? Promise.resolve<DatabaseTargetStatus>({
+            configured: Boolean(this.primaryPool),
+            reachable: false,
+            latencyMs: 0,
+            error: 'Manually disabled (failover test)',
+          })
+        : this.probePool(this.primaryPool),
       this.probePool(this.backupPool),
     ]);
 
@@ -171,6 +192,7 @@ export class DualSupabaseService implements QueryExecutor, OnModuleDestroy {
       mode: 'postgres',
       activeDb: this.activeTarget,
       autoFailover: this.cfg.dbAutoFailover,
+      primarySimulatedDown: this.primarySimulatedDown,
       primary,
       backup,
     };

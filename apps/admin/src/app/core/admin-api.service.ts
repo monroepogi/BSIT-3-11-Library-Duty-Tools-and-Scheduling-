@@ -10,9 +10,11 @@ import type {
   CreateSectionDto,
   CreateSemesterDto,
   CreateUserDto,
+  CreateUserResponseDto,
   CsvImportRowDto,
   DecideRequestDto,
   DiscrepancyDto,
+  DualDatabaseHealthDto,
   HourCapDto,
   LeaveRequestDto,
   PublishScheduleResultDto,
@@ -77,6 +79,75 @@ export function parseUsersCsv(csvText: string): CsvImportRowDto[] {
   return rows;
 }
 
+export function parseUsersJson(jsonText: string): CsvImportRowDto[] {
+  const trimmed = jsonText.trim();
+  if (!trimmed) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return [
+      {
+        rowNumber: 1,
+        universityId: '',
+        fullName: '',
+        email: '',
+        role: '',
+        department: '',
+        errors: ['Invalid JSON syntax (expected an array of user objects)'],
+      },
+    ];
+  }
+  if (!Array.isArray(parsed)) {
+    return [
+      {
+        rowNumber: 1,
+        universityId: '',
+        fullName: '',
+        email: '',
+        role: '',
+        department: '',
+        errors: ['JSON root must be an array of user objects'],
+      },
+    ];
+  }
+
+  const seenEmails = new Set<string>();
+  return parsed.map((raw, idx) => {
+    const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const universityId = String(item['universityId'] ?? item['university_id'] ?? '').trim();
+    const fullName = String(item['fullName'] ?? item['full_name'] ?? '').trim();
+    const email = String(item['email'] ?? '').trim();
+    const role = String(item['role'] ?? '').trim().toLowerCase();
+    const department = String(item['department'] ?? '').trim();
+    const errors: string[] = [];
+
+    if (!universityId) errors.push('Missing university ID');
+    if (!fullName) errors.push('Missing full name');
+    if (!email || !email.includes('@')) errors.push('Invalid email address');
+    if (!VALID_ROLES.has(role)) {
+      errors.push(`Invalid role "${role || '(empty)'}" (use student, oic, or admin)`);
+    }
+    if (!department) errors.push('Missing department');
+
+    const normalizedEmail = email.toLowerCase();
+    if (normalizedEmail && seenEmails.has(normalizedEmail)) {
+      errors.push('Duplicate email within JSON');
+    }
+    if (normalizedEmail) seenEmails.add(normalizedEmail);
+
+    return {
+      rowNumber: idx + 1,
+      universityId,
+      fullName,
+      email,
+      role,
+      department,
+      errors,
+    };
+  });
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   private readonly api = inject(ApiClient);
@@ -108,15 +179,17 @@ export class AdminApiService {
     );
   }
 
-  createUser(dto: CreateUserDto): Promise<UserProfileDto> {
+  createUser(dto: CreateUserDto): Promise<CreateUserResponseDto> {
     return firstValueFrom(
-      this.api.post<CreateUserDto, UserProfileDto>('/admin/users', dto, { endpointGroup: 'admin' }),
+      this.api.post<CreateUserDto, CreateUserResponseDto>('/admin/users', dto, {
+        endpointGroup: 'admin',
+      }),
     );
   }
 
-  updateUser(id: string, dto: UpdateUserDto): Promise<UserProfileDto> {
+  updateUser(id: string, dto: UpdateUserDto): Promise<CreateUserResponseDto> {
     return firstValueFrom(
-      this.api.patch<UpdateUserDto, UserProfileDto>(`/admin/users/${id}`, dto, {
+      this.api.patch<UpdateUserDto, CreateUserResponseDto>(`/admin/users/${id}`, dto, {
         endpointGroup: 'admin',
       }),
     );
@@ -327,6 +400,32 @@ export class AdminApiService {
           endpointGroup: 'audit',
           params: Object.keys(params).length > 0 ? params : undefined,
         },
+      ),
+    );
+  }
+
+  getDatabaseHealth(): Promise<DualDatabaseHealthDto> {
+    return firstValueFrom(
+      this.api.get<DualDatabaseHealthDto>('/admin/database/health', { endpointGroup: 'admin' }),
+    );
+  }
+
+  togglePrimaryDatabase(disabled: boolean): Promise<DualDatabaseHealthDto> {
+    return firstValueFrom(
+      this.api.post<{ disabled: boolean }, DualDatabaseHealthDto>(
+        '/admin/database/simulate-primary',
+        { disabled },
+        { endpointGroup: 'admin' },
+      ),
+    );
+  }
+
+  triggerDatabaseFailover(target?: 'primary' | 'backup'): Promise<DualDatabaseHealthDto> {
+    return firstValueFrom(
+      this.api.post<{ target?: 'primary' | 'backup' }, DualDatabaseHealthDto>(
+        '/admin/database/failover',
+        target ? { target } : {},
+        { endpointGroup: 'admin' },
       ),
     );
   }

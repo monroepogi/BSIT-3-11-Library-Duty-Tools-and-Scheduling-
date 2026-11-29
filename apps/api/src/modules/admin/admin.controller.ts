@@ -23,9 +23,11 @@ import {
   type CreateSectionDto,
   type CreateSemesterDto,
   type CreateUserDto,
+  type CreateUserResponseDto,
   type CsvImportRowDto,
   type DecideRequestDto,
   type DiscrepancyDto,
+  type GeneratedCredentialDto,
   type HourCapDto,
   type LeaveRequestDto,
   type PublishScheduleResultDto,
@@ -42,11 +44,11 @@ import {
 } from '@vits/shared-types';
 import { VitsHttpException } from '../../common/api-error';
 import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
-import { hashPasswordArgon2id } from '../../common/password.util';
+import { generateTempPassword, hashPasswordArgon2id } from '../../common/password.util';
 import { InMemoryStorageAdapter } from '../../common/ports';
 import { generateComplianceCsv, generateCompliancePdf } from '../../common/report-export.util';
 import { DualDatabaseHealth, DualSupabaseService } from '../../database/dual-supabase.service';
-import { DEMO_API_PASSWORD, InMemoryApiStore } from '../../repositories/in-memory.store';
+import { InMemoryApiStore } from '../../repositories/in-memory.store';
 import { RequestsService } from '../requests/requests.controller';
 
 const VALID_DAYS_OF_WEEK: Readonly<Record<string, ScheduleTemplateDto['dayOfWeek']>> = {
@@ -84,13 +86,25 @@ export class AdminController {
   }
 
   @Post('users')
-  createUser(@Body() body: CreateUserDto): UserProfileDto {
+  createUser(@Body() body: CreateUserDto): CreateUserResponseDto {
     const email = (body.email ?? '').trim().toLowerCase();
-    if (!email || !body.fullName?.trim() || !body.universityId?.trim()) {
+    const universityId = (body.universityId ?? '').trim();
+    if (!email || !body.fullName?.trim() || !universityId) {
       throw new VitsHttpException(400, 'VALIDATION_ERROR', 'universityId, fullName, and email are required.');
     }
     if (this.store.findUserByEmail(email)) {
       throw new VitsHttpException(409, 'CONFLICT_DUPLICATE', `User with email ${email} already exists.`);
+    }
+    if (
+      this.store.users.some(
+        (u) => u.profile.universityId.toLowerCase() === universityId.toLowerCase(),
+      )
+    ) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_DUPLICATE',
+        `User with university ID ${universityId} already exists.`,
+      );
     }
     const sectionIds = body.sectionIds ?? [];
     const profile: UserProfileDto = {
@@ -104,20 +118,52 @@ export class AdminController {
       sectionIds,
       sectionNames: sectionIds.map((id) => this.store.getSectionName(id)),
     };
+    const rawPassword = body.password?.trim() || generateTempPassword();
     const userRec = {
       profile,
-      passwordHash: hashPasswordArgon2id(DEMO_API_PASSWORD),
+      passwordHash: hashPasswordArgon2id(rawPassword),
     };
     this.store.users.push(userRec);
     this.store.persistence.persistUser(userRec);
-    return profile;
+    return {
+      ...profile,
+      generatedPassword: rawPassword,
+    };
   }
 
   @Patch('users/:id')
-  updateUser(@Param('id') id: string, @Body() body: UpdateUserDto): UserProfileDto {
+  updateUser(@Param('id') id: string, @Body() body: UpdateUserDto): CreateUserResponseDto {
     const record = this.store.findUserById(id);
     if (!record) {
       throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'User not found.');
+    }
+    if (body.universityId !== undefined) {
+      const uid = body.universityId.trim();
+      if (!uid) {
+        throw new VitsHttpException(400, 'VALIDATION_ERROR', 'universityId cannot be empty.');
+      }
+      const existingUid = this.store.users.find(
+        (u) => u.profile.universityId.toLowerCase() === uid.toLowerCase() && u.profile.id !== id,
+      );
+      if (existingUid) {
+        throw new VitsHttpException(
+          409,
+          'CONFLICT_DUPLICATE',
+          `User with university ID ${uid} already exists.`,
+        );
+      }
+      record.profile.universityId = uid;
+    }
+    if (body.email !== undefined) {
+      const nextEmail = body.email.trim().toLowerCase();
+      if (!nextEmail) {
+        throw new VitsHttpException(400, 'VALIDATION_ERROR', 'email cannot be empty.');
+      }
+      const existing = this.store.findUserByEmail(nextEmail);
+      if (existing && existing.profile.id !== id) {
+        throw new VitsHttpException(409, 'CONFLICT_DUPLICATE', `User with email ${nextEmail} already exists.`);
+      }
+      record.profile.email = nextEmail;
     }
     if (body.fullName !== undefined) record.profile.fullName = body.fullName.trim();
     if (body.role !== undefined) record.profile.role = body.role;
@@ -127,8 +173,16 @@ export class AdminController {
       record.profile.sectionIds = body.sectionIds;
       record.profile.sectionNames = body.sectionIds.map((s) => this.store.getSectionName(s));
     }
+    let generatedPassword: string | undefined;
+    if (body.resetPassword) {
+      generatedPassword = generateTempPassword();
+      record.passwordHash = hashPasswordArgon2id(generatedPassword);
+    }
     this.store.persistence.persistUser(record);
-    return record.profile;
+    return {
+      ...record.profile,
+      ...(generatedPassword ? { generatedPassword } : {}),
+    };
   }
 
   @Post('users/import')
@@ -137,7 +191,7 @@ export class AdminController {
     const rows = Array.isArray(body?.rows) ? body.rows : [];
     const createdUsers: UserProfileDto[] = [];
     const rowErrors: Array<{ rowNumber: number; error: string }> = [];
-    const pwHash = hashPasswordArgon2id(DEMO_API_PASSWORD);
+    const credentials: GeneratedCredentialDto[] = [];
 
     for (const row of rows) {
       if (row.errors && row.errors.length > 0) {
@@ -145,8 +199,17 @@ export class AdminController {
         continue;
       }
       const email = row.email.trim().toLowerCase();
+      const universityId = row.universityId.trim();
       if (this.store.findUserByEmail(email)) {
         rowErrors.push({ rowNumber: row.rowNumber, error: `Duplicate email: ${email}` });
+        continue;
+      }
+      if (
+        this.store.users.some(
+          (u) => u.profile.universityId.toLowerCase() === universityId.toLowerCase(),
+        )
+      ) {
+        rowErrors.push({ rowNumber: row.rowNumber, error: `Duplicate university ID: ${universityId}` });
         continue;
       }
       const role = (row.role.toLowerCase() as UserRole) || 'student';
@@ -161,10 +224,19 @@ export class AdminController {
         sectionIds: ['sec-periodicals'],
         sectionNames: [this.store.getSectionName('sec-periodicals')],
       };
-      const userRec = { profile, passwordHash: pwHash };
+      const generatedPassword = generateTempPassword();
+      const userRec = { profile, passwordHash: hashPasswordArgon2id(generatedPassword) };
       this.store.users.push(userRec);
       this.store.persistence.persistUser(userRec);
       createdUsers.push(profile);
+      credentials.push({
+        userId: profile.id,
+        universityId: profile.universityId,
+        email: profile.email,
+        fullName: profile.fullName,
+        role: profile.role,
+        generatedPassword,
+      });
     }
 
     return {
@@ -172,6 +244,7 @@ export class AdminController {
       skippedCount: rowErrors.length,
       createdUsers,
       rowErrors,
+      credentials,
     };
   }
 
@@ -626,6 +699,41 @@ export class AdminController {
       'database',
       nextTarget,
       `Switched active database target to ${nextTarget}.`,
+    );
+    return this.dualDb.checkHealth();
+  }
+
+  @Post('database/simulate-primary')
+  @HttpCode(200)
+  async simulatePrimaryOutage(
+    @Body() body: { disabled?: boolean },
+    @CurrentUser() admin: UserProfileDto,
+  ): Promise<DualDatabaseHealth> {
+    const disabled = Boolean(body?.disabled);
+    this.dualDb.setPrimarySimulatedDown(disabled);
+
+    if (disabled && this.dualDb.isConfigured()) {
+      try {
+        await this.dualDb.query('SELECT 1 AS failover_check');
+      } catch {
+        // Primary failed and auto-failover may be disabled or backup unconfigured; reflected in checkHealth()
+      }
+    } else if (!disabled && this.dualDb.isConfigured()) {
+      try {
+        this.dualDb.switchActiveDb('primary');
+      } catch {
+        // Primary not configured; keep current target
+      }
+    }
+
+    this.store.appendAudit(
+      admin,
+      'database.simulate_primary',
+      'database',
+      disabled ? 'disabled' : 'enabled',
+      disabled
+        ? 'Manually disabled Primary database to test failover to Backup.'
+        : 'Re-enabled Primary database.',
     );
     return this.dualDb.checkHealth();
   }

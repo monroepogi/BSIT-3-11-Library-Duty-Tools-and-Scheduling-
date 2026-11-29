@@ -5,6 +5,10 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 const IS_TEST = process.env['NODE_ENV'] === 'test';
 const ARGON_OPTS = IS_TEST ? { t: 1, m: 256, p: 1, dkLen: 32 } : { t: 2, m: 16384, p: 1, dkLen: 32 };
 
+export function generateTempPassword(): string {
+  return `Vits-${randomBytes(4).toString('hex')}!`;
+}
+
 export function hashPasswordArgon2id(password: string): string {
   const salt = randomBytes(16);
   const derived = argon2id(password, salt, ARGON_OPTS);

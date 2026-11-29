@@ -661,14 +661,22 @@ export interface CreateUserDto {
   role: UserRole;
   department: string;
   sectionIds?: string[];
+  password?: string;
+}
+
+export interface CreateUserResponseDto extends UserProfileDto {
+  generatedPassword?: string;
 }
 
 export interface UpdateUserDto {
+  universityId?: string;
+  email?: string;
   fullName?: string;
   role?: UserRole;
   department?: string;
   active?: boolean;
   sectionIds?: string[];
+  resetPassword?: boolean;
 }
 
 export interface CsvImportRowDto {
@@ -681,11 +689,37 @@ export interface CsvImportRowDto {
   errors: string[];
 }
 
+export interface GeneratedCredentialDto {
+  userId: string;
+  universityId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  generatedPassword: string;
+}
+
 export interface BulkCsvImportResultDto {
   importedCount: number;
   skippedCount: number;
   createdUsers: UserProfileDto[];
   rowErrors: Array<{ rowNumber: number; error: string }>;
+  credentials?: GeneratedCredentialDto[];
+}
+
+export interface DatabaseTargetStatusDto {
+  configured: boolean;
+  reachable: boolean;
+  latencyMs: number | null;
+  error?: string;
+}
+
+export interface DualDatabaseHealthDto {
+  mode: 'postgres' | 'in-memory';
+  activeDb: 'primary' | 'backup';
+  autoFailover: boolean;
+  primarySimulatedDown?: boolean;
+  primary: DatabaseTargetStatusDto;
+  backup: DatabaseTargetStatusDto;
 }
 
 export interface SemesterDto {

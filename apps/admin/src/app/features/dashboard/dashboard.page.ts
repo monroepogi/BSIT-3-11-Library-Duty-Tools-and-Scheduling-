@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ComplianceReportDto } from '@vits/shared-types';
+import type { ComplianceReportDto, DualDatabaseHealthDto } from '@vits/shared-types';
 import { AdminApiService } from '../../core/admin-api.service';
 import { AdminAuthService } from '../../core/admin-auth.service';
 
@@ -54,6 +54,51 @@ import { AdminAuthService } from '../../core/admin-auth.service';
         </div>
       </div>
 
+      @if (dbHealth(); as db) {
+        <div class="vits-card" style="margin-bottom: var(--vits-space-4);">
+          <div class="vits-row" style="margin-bottom: var(--vits-space-3);">
+            <div>
+              <h2 class="vits-heading" style="margin: 0;">Database Connection &amp; Failover</h2>
+              <div class="vits-muted">
+                Mode: {{ db.mode }} • Auto-Failover: {{ db.autoFailover ? 'Enabled' : 'Disabled' }}
+              </div>
+            </div>
+            <div class="vits-row">
+              <span class="vits-chip" [class.ok]="db.activeDb === 'primary'" [class.warn]="db.activeDb === 'backup'">
+                Connected: {{ db.activeDb === 'primary' ? 'Primary (ap-south-1)' : 'Backup (eu-west-2)' }}
+              </span>
+              <button type="button" class="admin-btn secondary sm" (click)="refreshDbHealth()" [disabled]="dbBusy()">
+                Refresh DB Status
+              </button>
+              <button
+                type="button"
+                class="admin-btn sm"
+                [class.danger]="!db.primarySimulatedDown"
+                [class.success]="db.primarySimulatedDown"
+                (click)="togglePrimaryOutage(!db.primarySimulatedDown)"
+                [disabled]="dbBusy() || db.mode !== 'postgres'"
+              >
+                {{ db.primarySimulatedDown ? 'Re-enable Primary &amp; Failback' : 'Disable Primary (Test Failover)' }}
+              </button>
+            </div>
+          </div>
+          <div class="vits-row" style="justify-content: flex-start; gap: var(--vits-space-4);">
+            <div>
+              <strong>Primary:</strong>
+              <span class="vits-chip" [class.ok]="db.primary.reachable" [class.bad]="!db.primary.reachable">
+                {{ db.primary.reachable ? 'Reachable (' + (db.primary.latencyMs ?? 0) + ' ms)' : (db.primary.error || 'Offline') }}
+              </span>
+            </div>
+            <div>
+              <strong>Backup:</strong>
+              <span class="vits-chip" [class.ok]="db.backup.reachable" [class.bad]="!db.backup.reachable">
+                {{ db.backup.reachable ? 'Reachable (' + (db.backup.latencyMs ?? 0) + ' ms)' : (db.backup.error || 'Offline') }}
+              </span>
+            </div>
+          </div>
+        </div>
+      }
+
       <div class="admin-grid-2">
         <div class="vits-card">
           <h2 class="vits-heading">Section Hours Compliance</h2>
@@ -99,6 +144,8 @@ export class DashboardPage implements OnInit {
   private readonly auth = inject(AdminAuthService);
 
   readonly report = signal<ComplianceReportDto | null>(null);
+  readonly dbHealth = signal<DualDatabaseHealthDto | null>(null);
+  readonly dbBusy = signal(false);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
@@ -110,11 +157,38 @@ export class DashboardPage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.report.set(await this.api.getComplianceReport());
+      const [rep, db] = await Promise.all([
+        this.api.getComplianceReport(),
+        this.api.getDatabaseHealth().catch(() => null),
+      ]);
+      this.report.set(rep);
+      this.dbHealth.set(db);
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  async refreshDbHealth(): Promise<void> {
+    this.dbBusy.set(true);
+    try {
+      this.dbHealth.set(await this.api.getDatabaseHealth());
+    } catch (err) {
+      this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.dbBusy.set(false);
+    }
+  }
+
+  async togglePrimaryOutage(disabled: boolean): Promise<void> {
+    this.dbBusy.set(true);
+    try {
+      this.dbHealth.set(await this.api.togglePrimaryDatabase(disabled));
+    } catch (err) {
+      this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.dbBusy.set(false);
     }
   }
 

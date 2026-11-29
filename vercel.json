@@ -6,7 +6,6 @@
   "outputDirectory": "dist/apps/admin/browser",
   "functions": {
     "api/index.mjs": {
-      "runtime": "nodejs22.x",
       "maxDuration": 30,
       "includeFiles": "dist/apps/api/vercel.cjs"
     }

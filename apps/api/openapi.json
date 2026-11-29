@@ -1154,6 +1154,25 @@
         ]
       }
     },
+    "/v1/admin/database/simulate-primary": {
+      "post": {
+        "operationId": "AdminController_simulatePrimaryOutage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/requests/{id}/decision": {
       "patch": {
         "operationId": "AdminRequestDecisionController_decide",
