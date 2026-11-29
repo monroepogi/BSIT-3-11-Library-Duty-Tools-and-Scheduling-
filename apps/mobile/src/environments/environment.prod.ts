@@ -3,7 +3,7 @@ import type { EnvironmentConfig } from '@vits/shared-types';
 export const environment: EnvironmentConfig = {
   production: true,
   clientId: 'mobile',
-  apiBaseUrl: 'http://localhost:3000',
+  apiBaseUrl: 'https://bsit-3-11-library-duty-tools-and-sc.vercel.app',
   requestTimeoutMs: 8000,
   libraryTimezone: 'Asia/Manila',
   useMockApi: false,
