@@ -10,6 +10,7 @@ import {
   NavController,
 } from '@ionic/angular';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationsService } from '../../../core/notifications.service';
 import { ShiftsRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
 
@@ -22,6 +23,7 @@ import { SyncService } from '../../../core/sync/sync.service';
 export class HomePage implements OnInit {
   readonly auth = inject(AuthService);
   readonly sync = inject(SyncService);
+  readonly notifications = inject(NotificationsService);
   private readonly shiftsRepo = inject(ShiftsRepository);
   private readonly nav = inject(NavController);
 
@@ -56,6 +58,7 @@ export class HomePage implements OnInit {
 
   ionViewWillEnter(): void {
     void this.sync.syncNow().catch(() => undefined);
+    void this.notifications.refresh();
   }
 
   go(url: string): void {

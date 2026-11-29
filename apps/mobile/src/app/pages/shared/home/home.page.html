@@ -31,6 +31,39 @@
     <h2 class="vits-heading">Hello, {{ auth.userName() }}</h2>
     <p class="vits-muted">{{ auth.role() === 'OIC' ? 'Officer-in-Charge' : 'Student assistant' }}</p>
 
+    @if (notifications.notifications().length > 0) {
+      <div class="vits-card">
+        <div class="vits-row">
+          <strong><ion-icon name="mail-outline"></ion-icon> Alerts</strong>
+          <div class="vits-row">
+            @if (notifications.unreadCount() > 0) {
+              <span class="vits-chip warn">{{ notifications.unreadCount() }} unread</span>
+              <ion-button fill="clear" size="small" (click)="notifications.markAllRead()">Mark all read</ion-button>
+            } @else {
+              <span class="vits-chip ok">All read</span>
+            }
+          </div>
+        </div>
+        @for (n of notifications.notifications().slice(0, 5); track n.id) {
+          <div
+            class="vits-row"
+            role="button"
+            tabindex="0"
+            (click)="notifications.markRead(n.id)"
+            (keyup.enter)="notifications.markRead(n.id)"
+          >
+            <div>
+              <strong>{{ n.title }}</strong>
+              <div class="vits-muted">{{ n.body }}</div>
+            </div>
+            @if (!n.readAt) {
+              <span class="vits-chip info">New</span>
+            }
+          </div>
+        }
+      </div>
+    }
+
     @if (auth.role() === 'STUDENT') {
       @if (auth.onDuty()) {
         <div class="vits-banner duty">

@@ -17,6 +17,7 @@ import {
   timeoutInterceptor,
 } from './interceptors';
 import { MockChaosService } from './mock-chaos.service';
+import { mockApiInterceptor } from './mock-interceptor';
 import {
   AUTH_SESSION_PORT,
   type AuthSessionPort,
@@ -306,7 +307,7 @@ describe('VITS shared-network interceptor chain', () => {
     };
 
     TestBed.configureTestingModule({
-      providers: [provideVitsNetwork(mockEnv)],
+      providers: [provideVitsNetwork(mockEnv, [mockApiInterceptor])],
     });
 
     const api = TestBed.inject(ApiClient);

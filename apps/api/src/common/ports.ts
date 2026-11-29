@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
-import type { AttachmentMetaDto } from '@vits/shared-types';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type {
+  AttachmentMetaDto,
+  InAppNotificationDto,
+  InAppNotificationsResponseDto,
+} from '@vits/shared-types';
+import { DualSupabaseService } from '../database/dual-supabase.service';
 import { VitsHttpException } from './api-error';
-
-export const STORAGE_PORT = Symbol('STORAGE_PORT');
-export const PUSH_PORT = Symbol('PUSH_PORT');
 
 export const ALLOWED_ATTACHMENT_MIME_TYPES = new Set([
   'application/pdf',
@@ -30,12 +32,7 @@ export interface StoragePort {
   createSignedUrl(id: string): string | null;
 }
 
-export interface DispatchedPushNotification {
-  id: string;
-  userId: string;
-  title: string;
-  body: string;
-  data?: Record<string, string>;
+export interface DispatchedPushNotification extends InAppNotificationDto {
   sentAt: string;
 }
 
@@ -118,7 +115,14 @@ export class InMemoryStorageAdapter implements StoragePort {
 
 @Injectable()
 export class FcmPushAdapter implements PushNotificationPort {
+  private readonly logger = new Logger(FcmPushAdapter.name);
   readonly sentNotifications: DispatchedPushNotification[] = [];
+
+  constructor(@Optional() @Inject(DualSupabaseService) private readonly dualDb?: DualSupabaseService) {}
+
+  private usePostgres(): boolean {
+    return process.env['NODE_ENV'] !== 'test' && Boolean(this.dualDb?.isConfigured());
+  }
 
   async notifyUser(
     userId: string,
@@ -126,15 +130,113 @@ export class FcmPushAdapter implements PushNotificationPort {
     body: string,
     data?: Record<string, string>,
   ): Promise<void> {
-    this.sentNotifications.unshift({
-      id: `push-${randomUUID().slice(0, 8)}`,
+    const now = new Date().toISOString();
+    const record: DispatchedPushNotification = {
+      id: `ntf-${randomUUID().slice(0, 10)}`,
       userId,
       title,
       body,
       data,
-      sentAt: new Date().toISOString(),
-    });
-    // Production sends via FCM HTTP v1 when FCM_SERVER_KEY / credentials are configured.
+      readAt: null,
+      createdAt: now,
+      sentAt: now,
+    };
+    this.sentNotifications.unshift(record);
+
+    if (this.usePostgres() && this.dualDb) {
+      await this.dualDb
+        .writeWithMirror(
+          `INSERT INTO public.notifications (id, user_id, title, body, data, read_at, created_at)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+           ON CONFLICT (id) DO NOTHING`,
+          [record.id, record.userId, record.title, record.body, JSON.stringify(data ?? {}), null, now],
+        )
+        .catch((err) => {
+          this.logger.warn(
+            `Failed to persist in-app notification: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
+    }
+  }
+
+  async listForUser(userId: string): Promise<InAppNotificationsResponseDto> {
+    if (this.usePostgres() && this.dualDb) {
+      const res = await this.dualDb.query<Record<string, unknown>>(
+        `SELECT id, user_id, title, body, data, read_at, created_at
+         FROM public.notifications
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [userId],
+      );
+      const notifications: InAppNotificationDto[] = res.rows.map((r) => ({
+        id: String(r['id']),
+        userId: String(r['user_id']),
+        title: String(r['title']),
+        body: String(r['body']),
+        data: (r['data'] as Record<string, string>) ?? {},
+        readAt: r['read_at'] ? new Date(String(r['read_at'])).toISOString() : null,
+        createdAt: new Date(String(r['created_at'])).toISOString(),
+      }));
+      return {
+        notifications,
+        unreadCount: notifications.filter((n) => n.readAt === null).length,
+      };
+    }
+
+    const notifications = this.sentNotifications.filter((n) => n.userId === userId).slice(0, 50);
+    return {
+      notifications,
+      unreadCount: notifications.filter((n) => n.readAt === null).length,
+    };
+  }
+
+  async markRead(userId: string, id: string): Promise<{ updated: boolean }> {
+    const now = new Date().toISOString();
+    const local = this.sentNotifications.find((n) => n.id === id && n.userId === userId);
+    if (local && local.readAt === null) {
+      local.readAt = now;
+    }
+
+    if (this.usePostgres() && this.dualDb) {
+      await this.dualDb.writeWithMirror(
+        `UPDATE public.notifications
+         SET read_at = COALESCE(read_at, $3)
+         WHERE id = $1 AND user_id = $2`,
+        [id, userId, now],
+      );
+      return { updated: true };
+    }
+
+    return { updated: Boolean(local) };
+  }
+
+  async markAllRead(userId: string): Promise<{ updatedCount: number }> {
+    const now = new Date().toISOString();
+    let localUpdated = 0;
+    for (const n of this.sentNotifications) {
+      if (n.userId === userId && n.readAt === null) {
+        n.readAt = now;
+        localUpdated += 1;
+      }
+    }
+
+    if (this.usePostgres() && this.dualDb) {
+      const countRes = await this.dualDb.query<{ cnt: number }>(
+        `SELECT count(*)::int AS cnt FROM public.notifications WHERE user_id = $1 AND read_at IS NULL`,
+        [userId],
+      );
+      const count = countRes.rows[0]?.cnt ?? 0;
+      if (count > 0) {
+        await this.dualDb.writeWithMirror(
+          `UPDATE public.notifications SET read_at = $2 WHERE user_id = $1 AND read_at IS NULL`,
+          [userId, now],
+        );
+      }
+      return { updatedCount: count };
+    }
+
+    return { updatedCount: localUpdated };
   }
 }
 

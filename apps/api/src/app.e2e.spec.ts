@@ -445,6 +445,32 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
     expect(pushAdapter.sentNotifications.some((n) => n.userId === stuAuth.user.id)).toBe(true);
     expect(store.auditLog.some((a) => a.entityId === leaveId)).toBe(true);
 
+    const notifListRes = await request(app.getHttpServer())
+      .get('/v1/notifications')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(notifListRes.body.notifications.length).toBeGreaterThanOrEqual(2);
+    expect(notifListRes.body.unreadCount).toBeGreaterThanOrEqual(2);
+
+    const firstNotifId = notifListRes.body.notifications[0].id as string;
+    const markOneRes = await request(app.getHttpServer())
+      .patch(`/v1/notifications/${firstNotifId}/read`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(markOneRes.body.updated).toBe(true);
+
+    const markAllRes = await request(app.getHttpServer())
+      .post('/v1/notifications/read-all')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(markAllRes.body.updatedCount).toBeGreaterThanOrEqual(1);
+
+    const afterReadAll = await request(app.getHttpServer())
+      .get('/v1/notifications')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(afterReadAll.body.unreadCount).toBe(0);
+
     // Student can cancel another draft/pending request, not an approved one
     await request(app.getHttpServer())
       .patch(`/v1/requests/${leaveId}/cancel`)

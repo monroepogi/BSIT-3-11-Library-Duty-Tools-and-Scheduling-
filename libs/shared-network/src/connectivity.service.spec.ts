@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ConnectivityService } from './connectivity.service';
 import { provideVitsNetwork } from './interceptors';
 import { MockChaosService } from './mock-chaos.service';
+import { mockApiInterceptor } from './mock-interceptor';
 
 const MOCK_ENV: EnvironmentConfig = {
   production: false,
@@ -28,7 +29,7 @@ const MOCK_ENV: EnvironmentConfig = {
 describe('ConnectivityService', () => {
   it('switches online state with forcedOffline and probes GET /v1/health', async () => {
     TestBed.configureTestingModule({
-      providers: [provideVitsNetwork(MOCK_ENV)],
+      providers: [provideVitsNetwork(MOCK_ENV, [mockApiInterceptor])],
     });
 
     const connectivity = TestBed.inject(ConnectivityService);

@@ -943,3 +943,18 @@ export interface WarehouseAttendanceIntegrityResponseDto {
   configured: boolean;
   rows: WarehouseAttendanceIntegrityRowDto[];
 }
+
+export interface InAppNotificationDto {
+  id: string;
+  userId: string;
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface InAppNotificationsResponseDto {
+  notifications: InAppNotificationDto[];
+  unreadCount: number;
+}

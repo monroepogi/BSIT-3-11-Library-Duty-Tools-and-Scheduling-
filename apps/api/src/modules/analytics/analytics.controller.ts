@@ -14,7 +14,7 @@ import type {
 import { JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
 import { WarehousePoolService } from './warehouse-pool.service';
 
-const STALE_THRESHOLD_HOURS = 26;
+const STALE_THRESHOLD_HOURS = 174;
 
 @Injectable()
 export class AnalyticsService {

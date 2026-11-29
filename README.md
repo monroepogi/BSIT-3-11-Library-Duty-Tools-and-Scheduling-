@@ -99,7 +99,7 @@ Operational traffic stays on `public.*` with real-time Primary → Backup HA fai
    ```powershell
    npm run etl:run
    ```
-3. Nightly automation: install [infra/cron/vits-etl](infra/cron/vits-etl) to run at `02:00 Asia/Manila`. Admin Portal (`OLAP Analytics`) queries `/v1/admin/analytics/*` and displays ETL freshness status.
+3. Weekly automation: GitHub Actions workflow [.github/workflows/nightly-etl.yml](.github/workflows/nightly-etl.yml) (or host cron [infra/cron/vits-etl](infra/cron/vits-etl)) runs every **Monday at 12:00 AM `Asia/Manila`**. Admin Portal (`OLAP Analytics`) queries `/v1/admin/analytics/*` and displays ETL freshness status.
 
 ---
 

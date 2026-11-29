@@ -2,7 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { JwtAuthGuard, RolesGuard } from './common/auth.guards';
 import { CorrelationMiddleware } from './common/correlation.middleware';
-import { FcmPushAdapter, InMemoryStorageAdapter, SupabaseStorageAdapter } from './common/ports';
+import { FcmPushAdapter, InMemoryStorageAdapter } from './common/ports';
 import { DualSupabaseService } from './database/dual-supabase.service';
 import { PostgresSyncBridge } from './database/postgres-sync.bridge';
 import { AdminController, AdminRequestDecisionController } from './modules/admin/admin.controller';
@@ -10,6 +10,7 @@ import { AnalyticsController, AnalyticsService } from './modules/analytics/analy
 import { WarehousePoolService } from './modules/analytics/warehouse-pool.service';
 import { AuthController, AuthService } from './modules/auth/auth.controller';
 import { HealthController } from './modules/health/health.controller';
+import { NotificationsController } from './modules/notifications/notifications.controller';
 import { RequestsController, RequestsService } from './modules/requests/requests.controller';
 import { RosterController } from './modules/roster/roster.controller';
 import { SyncController, SyncEngineService } from './modules/sync/sync.controller';
@@ -33,6 +34,7 @@ import { PostgresRepositoryAdapter } from './repositories/postgres-repository.ad
     AdminController,
     AdminRequestDecisionController,
     AnalyticsController,
+    NotificationsController,
   ],
   providers: [
     DualSupabaseService,
@@ -41,7 +43,6 @@ import { PostgresRepositoryAdapter } from './repositories/postgres-repository.ad
     InMemoryApiStore,
     PostgresSyncBridge,
     InMemoryStorageAdapter,
-    SupabaseStorageAdapter,
     FcmPushAdapter,
     AuthService,
     RequestsService,
