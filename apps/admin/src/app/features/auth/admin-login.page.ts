@@ -31,15 +31,15 @@ import { AdminAuthService } from '../../core/admin-auth.service';
 
         <form (ngSubmit)="submit()">
           <div class="admin-field">
-            <label for="admin-email">Admin Email</label>
+            <label for="admin-email">Admin Email or Username</label>
             <input
               id="admin-email"
               class="admin-input"
-              type="email"
+              type="text"
               name="email"
               [(ngModel)]="email"
               required
-              placeholder="admin@university.edu"
+              placeholder="adminaccountlib"
             />
           </div>
 

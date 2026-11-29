@@ -5,7 +5,9 @@ import { AUTH_SESSION_PORT, MockChaosService, provideVitsNetwork } from '@vits/s
 import { getLibraryDateString, type ShiftDto, type TaskDto, type UserProfileDto } from '@vits/shared-types';
 import { environment } from '../../../environments/environment';
 import { HomePage } from '../../pages/shared/home/home.page';
+import { RequestsPage } from '../../pages/shared/requests/requests.page';
 import { TasksPage } from '../../pages/shared/tasks/tasks.page';
+import { VisitorsPage } from '../../pages/shared/visitors/visitors.page';
 import { AuthService } from '../auth.service';
 import {
   LOCAL_DB_DRIVER,
@@ -13,7 +15,13 @@ import {
   type LocalDbSnapshot,
   type LocalDbStorageDriver,
 } from '../db/local-db.service';
-import { OutboxRepository, ShiftsRepository, TasksRepository } from '../db/repositories';
+import {
+  OutboxRepository,
+  RequestsRepository,
+  ShiftsRepository,
+  TasksRepository,
+  VisitorsRepository,
+} from '../db/repositories';
 import { VAULT_STORAGE_ADAPTER, type VaultStorageAdapter } from '../secure-vault.service';
 import { SyncService } from './sync.service';
 
@@ -242,5 +250,107 @@ describe('Mobile Offline Persistence, Transaction Rollback & Cache-First UI (Pha
     const sync = TestBed.inject(SyncService);
     await sync.syncNow();
     expect(sync.syncing()).toBe(false);
+  });
+
+  it('renders RequestsPage & VisitorsPage from local cache and queues Phase 6 ops offline', async () => {
+    const drivers = createPersistentDrivers();
+    setupApp(drivers);
+
+    const auth = TestBed.inject(AuthService);
+    const chaos = TestBed.inject(MockChaosService);
+    const requestsRepo = TestBed.inject(RequestsRepository);
+    const visitorsRepo = TestBed.inject(VisitorsRepository);
+    const outbox = TestBed.inject(OutboxRepository);
+
+    chaos.forcedOffline.set(true);
+    const oic: UserProfileDto = {
+      id: 'usr-oic-carlo',
+      universityId: '2023-08119',
+      email: 'oic@university.edu',
+      fullName: 'Carlo Reyes',
+      role: 'oic',
+      department: 'BS CS',
+      active: true,
+      sectionIds: ['sec-periodicals'],
+      sectionNames: ['Periodicals & Serials'],
+    };
+    auth.updateTokens({
+      accessToken: 'acc-oic',
+      refreshToken: 'ref-oic',
+      expiresInSec: 900,
+      user: oic,
+    });
+
+    await requestsRepo.replaceRequests(
+      [
+        {
+          id: 'swp-offline-1',
+          kind: 'swap',
+          semesterId: 'sem-2026-1',
+          sectionId: 'sec-periodicals',
+          sectionName: 'Periodicals & Serials',
+          requesterUserId: 'usr-student-maria',
+          requesterName: 'Maria Santos',
+          requesterShiftId: 'shf-today-maria',
+          requesterShiftLabel: 'Today 08:00',
+          targetUserId: 'usr-student-liam',
+          targetUserName: 'Liam Villanueva',
+          targetShiftId: null,
+          targetShiftLabel: null,
+          reason: 'Exam schedule',
+          status: 'pending_endorsement',
+          endorsedBy: null,
+          endorsedAt: null,
+          decidedBy: null,
+          decidedAt: null,
+          decisionRemarks: null,
+          createdAt: new Date().toISOString(),
+          events: [],
+          version: 1,
+        },
+      ],
+      [],
+    );
+
+    const today = getLibraryDateString(new Date(), 'Asia/Manila');
+    await visitorsRepo.replaceAll(
+      [
+        {
+          id: 'vis-offline-1',
+          sectionId: 'sec-periodicals',
+          sectionName: 'Periodicals & Serials',
+          recordedByUserId: oic.id,
+          recordedByName: oic.fullName,
+          visitorName: 'Patricio Gomez',
+          visitorIdNumber: '2025-8812',
+          affiliation: 'university_student',
+          collegeOrOrg: 'CS',
+          purpose: 'Research',
+          logDate: today,
+          checkedInAt: new Date().toISOString(),
+          checkedOutAt: null,
+          notes: null,
+          deletedAt: null,
+          deletedByUserId: null,
+          deletedByName: null,
+          deleteReason: null,
+          version: 1,
+        },
+      ],
+      [],
+      [],
+    );
+
+    const reqFixture = TestBed.createComponent(RequestsPage);
+    reqFixture.detectChanges();
+    expect(reqFixture.nativeElement.textContent).toContain('Exam schedule');
+
+    await reqFixture.componentInstance.endorse(reqFixture.componentInstance.requests()[0]);
+    expect(requestsRepo.swapRequests()[0].status).toBe('endorsed');
+
+    const visFixture = TestBed.createComponent(VisitorsPage);
+    visFixture.detectChanges();
+    expect(visFixture.nativeElement.textContent).toContain('Patricio Gomez');
+    expect(outbox.pendingCount()).toBe(1);
   });
 });

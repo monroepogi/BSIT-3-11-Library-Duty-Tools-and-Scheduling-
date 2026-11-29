@@ -9,32 +9,64 @@
   <div class="vits-page">
 
     <div class="vits-card vits-row">
-      <div><strong>{{ count('Visitor') }}</strong><div class="vits-muted">Visitors</div></div>
-      <div><strong>{{ count('Baggage') }}</strong><div class="vits-muted">Baggage</div></div>
-      <div><strong>{{ count('Paper') }}</strong><div class="vits-muted">Papers</div></div>
+      <div><strong>{{ visitorCount() }}</strong><div class="vits-muted">Visitors</div></div>
+      <div><strong>{{ baggageCount() }}</strong><div class="vits-muted">Baggage</div></div>
+      <div><strong>{{ paperCount() }}</strong><div class="vits-muted">Papers</div></div>
     </div>
 
-    <ion-segment [(ngModel)]="filter">
+    <ion-segment [ngModel]="filter()" (ngModelChange)="filter.set($event)">
       <ion-segment-button value="All"><ion-label>All</ion-label></ion-segment-button>
       <ion-segment-button value="Visitor"><ion-label>Visitors</ion-label></ion-segment-button>
       <ion-segment-button value="Baggage"><ion-label>Baggage</ion-label></ion-segment-button>
       <ion-segment-button value="Paper"><ion-label>Papers</ion-label></ion-segment-button>
     </ion-segment>
+
+    @if (auth.role() === 'OIC') {
+      <div class="vits-card vits-row">
+        <ion-toggle [checked]="showDeleted()" (ionChange)="toggleShowDeleted($event)">
+          Show deleted history (OIC)
+        </ion-toggle>
+      </div>
+    }
     <br />
 
-    @for (e of filtered; track e.id) {
+    @for (e of filtered(); track e.id) {
       <div class="vits-card vits-stack">
         <div class="vits-row">
-          <strong>{{ e.name }}</strong>
-          <span class="vits-chip info">{{ e.kind }}</span>
+          <strong>{{ e.title }}</strong>
+          <div class="vits-row">
+            @if (e.pendingSync) {
+              <span class="vits-chip warn">Pending Sync</span>
+            }
+            @if (e.deleted) {
+              <span class="vits-chip bad">Deleted</span>
+            }
+            <span class="vits-chip info">{{ e.badgeKind }}</span>
+          </div>
         </div>
         <div class="vits-muted">{{ e.detail }} | {{ e.time }}</div>
-        @if (e.kind === 'Paper') {
-          @if (e.returned) {
-            <div><span class="vits-chip ok">Returned</span></div>
-          } @else {
-            <div><ion-button size="small" (click)="markReturned(e)">Mark returned</ion-button></div>
-          }
+        @if (e.deleted && e.deleteReason) {
+          <div class="vits-muted">Removed: {{ e.deleteReason }}</div>
+        } @else if (e.active) {
+          <div class="vits-row">
+            <ion-button size="small" (click)="completeActive(e)">
+              {{ e.badgeKind === 'Visitor' ? 'Check out' : 'Mark returned' }}
+            </ion-button>
+            @if (auth.role() === 'OIC') {
+              <ion-button size="small" fill="outline" color="danger" (click)="softDelete(e)">
+                Remove
+              </ion-button>
+            }
+          </div>
+        } @else {
+          <div class="vits-row">
+            <span class="vits-chip ok">{{ e.badgeKind === 'Visitor' ? 'Checked out' : 'Returned' }}</span>
+            @if (auth.role() === 'OIC') {
+              <ion-button size="small" fill="outline" color="danger" (click)="softDelete(e)">
+                Remove
+              </ion-button>
+            }
+          </div>
         }
       </div>
     } @empty {

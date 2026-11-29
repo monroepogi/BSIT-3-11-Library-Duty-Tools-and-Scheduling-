@@ -1,12 +1,19 @@
 import { computed, inject, Injectable } from '@angular/core';
 import type {
+  BaggageRecordDto,
   HoursSummaryDto,
+  LeaveRequestDto,
   OutboxEntry,
+  PaperLoanDto,
+  RequestKind,
+  RequestStatus,
   ShiftDto,
+  SwapRequestDto,
   SyncOpType,
   TaskDto,
   TrustPublicKeyDto,
   UserProfileDto,
+  VisitorLogDto,
 } from '@vits/shared-types';
 import { SecureVaultService } from '../secure-vault.service';
 import { LocalDbService } from './local-db.service';
@@ -239,6 +246,204 @@ export class TrustCacheRepository {
   async setProfile(profile: UserProfileDto | null): Promise<void> {
     await this.db.runTransaction((draft) => {
       draft.cachedProfile = profile;
+    });
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class RequestsRepository {
+  private readonly db = inject(LocalDbService);
+  private readonly outbox = inject(OutboxRepository);
+
+  readonly swapRequests = computed(() =>
+    this.db.state().cachedSwapRequests.map((r) => ({
+      ...r,
+      pendingSync: this.outbox.hasPendingForEntity(r.id),
+    })),
+  );
+
+  readonly leaveRequests = computed(() =>
+    this.db.state().cachedLeaveRequests.map((r) => ({
+      ...r,
+      pendingSync: this.outbox.hasPendingForEntity(r.id),
+    })),
+  );
+
+  async replaceRequests(
+    swapRequests: SwapRequestDto[],
+    leaveRequests: LeaveRequestDto[],
+  ): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      draft.cachedSwapRequests = swapRequests;
+      draft.cachedLeaveRequests = leaveRequests;
+    });
+  }
+
+  async upsertLocalSwap(req: SwapRequestDto): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const idx = draft.cachedSwapRequests.findIndex((r) => r.id === req.id);
+      if (idx >= 0) draft.cachedSwapRequests[idx] = req;
+      else draft.cachedSwapRequests.unshift(req);
+    });
+  }
+
+  async upsertLocalLeave(req: LeaveRequestDto): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const idx = draft.cachedLeaveRequests.findIndex((r) => r.id === req.id);
+      if (idx >= 0) draft.cachedLeaveRequests[idx] = req;
+      else draft.cachedLeaveRequests.unshift(req);
+    });
+  }
+
+  async applyLocalStatus(
+    id: string,
+    kind: RequestKind,
+    nextStatus: RequestStatus,
+    actorName: string,
+  ): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const list = kind === 'swap' ? draft.cachedSwapRequests : draft.cachedLeaveRequests;
+      const item = list.find((r) => r.id === id);
+      if (!item) return;
+      const now = new Date().toISOString();
+      if (nextStatus === 'endorsed') {
+        item.endorsedBy = actorName;
+        item.endorsedAt = now;
+      } else if (nextStatus === 'rejected') {
+        item.decidedBy = actorName;
+        item.decidedAt = now;
+      }
+      item.status = nextStatus;
+      item.version += 1;
+    });
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class VisitorsRepository {
+  private readonly db = inject(LocalDbService);
+  private readonly outbox = inject(OutboxRepository);
+
+  readonly visitors = computed(() =>
+    this.db.state().cachedVisitors.map((v) => ({
+      ...v,
+      pendingSync: this.outbox.hasPendingForEntity(v.id),
+    })),
+  );
+
+  readonly baggage = computed(() =>
+    this.db.state().cachedBaggage.map((b) => ({
+      ...b,
+      pendingSync: this.outbox.hasPendingForEntity(b.id),
+    })),
+  );
+
+  readonly paperLoans = computed(() =>
+    this.db.state().cachedPaperLoans.map((p) => ({
+      ...p,
+      pendingSync: this.outbox.hasPendingForEntity(p.id),
+    })),
+  );
+
+  async replaceAll(
+    visitors: VisitorLogDto[],
+    baggage: BaggageRecordDto[],
+    paperLoans: PaperLoanDto[],
+  ): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      draft.cachedVisitors = visitors;
+      draft.cachedBaggage = baggage;
+      draft.cachedPaperLoans = paperLoans;
+    });
+  }
+
+  async upsertVisitor(entry: VisitorLogDto): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const idx = draft.cachedVisitors.findIndex((v) => v.id === entry.id);
+      if (idx >= 0) draft.cachedVisitors[idx] = entry;
+      else draft.cachedVisitors.unshift(entry);
+    });
+  }
+
+  async markVisitorCheckedOut(id: string): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const item = draft.cachedVisitors.find((v) => v.id === id);
+      if (!item) return;
+      item.checkedOutAt = new Date().toISOString();
+      item.version += 1;
+    });
+  }
+
+  async upsertBaggage(entry: BaggageRecordDto): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const idx = draft.cachedBaggage.findIndex((b) => b.id === entry.id);
+      if (idx >= 0) draft.cachedBaggage[idx] = entry;
+      else draft.cachedBaggage.unshift(entry);
+    });
+  }
+
+  async markBaggageReturned(id: string): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const item = draft.cachedBaggage.find((b) => b.id === id);
+      if (!item) return;
+      item.status = 'returned';
+      item.returnedAt = new Date().toISOString();
+      item.version += 1;
+    });
+  }
+
+  async upsertPaperLoan(entry: PaperLoanDto): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const idx = draft.cachedPaperLoans.findIndex((p) => p.id === entry.id);
+      if (idx >= 0) draft.cachedPaperLoans[idx] = entry;
+      else draft.cachedPaperLoans.unshift(entry);
+    });
+  }
+
+  async markPaperReturned(id: string): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const item = draft.cachedPaperLoans.find((p) => p.id === id);
+      if (!item) return;
+      item.status = 'returned';
+      item.returnedAt = new Date().toISOString();
+      item.version += 1;
+    });
+  }
+
+  async applySoftDelete(
+    kind: 'visitor' | 'baggage' | 'paper_loan',
+    id: string,
+    actorUserId: string,
+    actorName: string,
+    reason: string,
+  ): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      const now = new Date().toISOString();
+      if (kind === 'visitor') {
+        const rec = draft.cachedVisitors.find((v) => v.id === id);
+        if (!rec) return;
+        rec.deletedAt = now;
+        rec.deletedByUserId = actorUserId;
+        rec.deletedByName = actorName;
+        rec.deleteReason = reason;
+        rec.version += 1;
+      } else if (kind === 'baggage') {
+        const rec = draft.cachedBaggage.find((b) => b.id === id);
+        if (!rec) return;
+        rec.deletedAt = now;
+        rec.deletedByUserId = actorUserId;
+        rec.deletedByName = actorName;
+        rec.deleteReason = reason;
+        rec.version += 1;
+      } else {
+        const rec = draft.cachedPaperLoans.find((p) => p.id === id);
+        if (!rec) return;
+        rec.deletedAt = now;
+        rec.deletedByUserId = actorUserId;
+        rec.deletedByName = actorName;
+        rec.deleteReason = reason;
+        rec.version += 1;
+      }
     });
   }
 }

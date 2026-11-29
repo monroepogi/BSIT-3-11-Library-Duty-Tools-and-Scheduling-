@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+def keystorePath = System.getenv('VITS_KEYSTORE_PATH')
+def hasReleaseKeystore = keystorePath != null && !keystorePath.trim().isEmpty() && file(keystorePath).exists()
+
 android {
     namespace = "edu.university.vits.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,10 +19,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasReleaseKeystore) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('VITS_KEYSTORE_PASSWORD') ?: ''
+                keyAlias System.getenv('VITS_KEY_ALIAS') ?: ''
+                keyPassword System.getenv('VITS_KEY_PASSWORD') ?: ''
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
@@ -38,7 +54,7 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$espressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
 

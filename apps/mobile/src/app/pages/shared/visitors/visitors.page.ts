@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   IonBackButton,
@@ -13,12 +13,26 @@ import {
   IonSegment,
   IonSegmentButton,
   IonTitle,
+  IonToggle,
   IonToolbar,
   NavController,
 } from '@ionic/angular';
-import { VisitorEntry } from '../../../attributes/visitor-entry';
 import { AuthService } from '../../../core/auth.service';
-import { MockDataService } from '../../../services/mock-data/mock-data';
+import { OutboxRepository, VisitorsRepository } from '../../../core/db/repositories';
+import { SyncService } from '../../../core/sync/sync.service';
+
+interface VisitorDisplayRow {
+  id: string;
+  entityKind: 'visitor' | 'baggage' | 'paper_loan';
+  badgeKind: 'Visitor' | 'Baggage' | 'Paper';
+  title: string;
+  detail: string;
+  time: string;
+  active: boolean;
+  deleted: boolean;
+  deleteReason: string | null;
+  pendingSync: boolean;
+}
 
 @Component({
   selector: 'app-visitors',
@@ -36,45 +50,163 @@ import { MockDataService } from '../../../services/mock-data/mock-data';
     IonSegmentButton,
     IonLabel,
     IonButton,
+    IonToggle,
     IonFab,
     IonFabButton,
     IonIcon,
   ],
 })
-export class VisitorsPage implements OnInit {
+export class VisitorsPage {
   readonly auth = inject(AuthService);
-  private readonly data = inject(MockDataService);
+  private readonly visitorsRepo = inject(VisitorsRepository);
+  private readonly outbox = inject(OutboxRepository);
+  private readonly sync = inject(SyncService);
   private readonly nav = inject(NavController);
-  private readonly cdr = inject(ChangeDetectorRef);
 
-  entries: VisitorEntry[] = [];
-  filter = 'All';
+  filter = signal<'All' | 'Visitor' | 'Baggage' | 'Paper'>('All');
+  showDeleted = signal(false);
 
-  ngOnInit(): void {
-    void this.load();
+  toggleShowDeleted(ev: Event): void {
+    this.showDeleted.set(Boolean((ev as CustomEvent).detail.checked));
   }
 
-  ionViewWillEnter(): void {
-    void this.load();
+  readonly allEntries = computed<VisitorDisplayRow[]>(() => {
+    const includeDel = this.auth.role() === 'OIC' && this.showDeleted();
+
+    const vis: VisitorDisplayRow[] = this.visitorsRepo
+      .visitors()
+      .filter((v) => includeDel || v.deletedAt === null)
+      .map((v) => ({
+        id: v.id,
+        entityKind: 'visitor',
+        badgeKind: 'Visitor',
+        title: v.visitorName,
+        detail: `${v.purpose}${v.visitorIdNumber ? ` (${v.visitorIdNumber})` : ''}`,
+        time: v.checkedInAt.slice(11, 16),
+        active: v.checkedOutAt === null,
+        deleted: v.deletedAt !== null,
+        deleteReason: v.deleteReason,
+        pendingSync: v.pendingSync,
+      }));
+
+    const bag: VisitorDisplayRow[] = this.visitorsRepo
+      .baggage()
+      .filter((b) => includeDel || b.deletedAt === null)
+      .map((b) => ({
+        id: b.id,
+        entityKind: 'baggage',
+        badgeKind: 'Baggage',
+        title: b.ownerName,
+        detail: `${b.lockerOrClaimTag}${b.itemDescription ? ` • ${b.itemDescription}` : ''}`,
+        time: b.depositedAt.slice(11, 16),
+        active: b.status !== 'returned',
+        deleted: b.deletedAt !== null,
+        deleteReason: b.deleteReason,
+        pendingSync: b.pendingSync,
+      }));
+
+    const pap: VisitorDisplayRow[] = this.visitorsRepo
+      .paperLoans()
+      .filter((p) => includeDel || p.deletedAt === null)
+      .map((p) => ({
+        id: p.id,
+        entityKind: 'paper_loan',
+        badgeKind: 'Paper',
+        title: p.borrowerName,
+        detail: `${p.paperCode}: ${p.paperTitle}`,
+        time: p.borrowedAt.slice(11, 16),
+        active: p.status !== 'returned',
+        deleted: p.deletedAt !== null,
+        deleteReason: p.deleteReason,
+        pendingSync: p.pendingSync,
+      }));
+
+    return [...vis, ...bag, ...pap];
+  });
+
+  readonly filtered = computed(() => {
+    const f = this.filter();
+    return f === 'All'
+      ? this.allEntries()
+      : this.allEntries().filter((e) => e.badgeKind === f);
+  });
+
+  readonly visitorCount = computed(
+    () => this.allEntries().filter((e) => !e.deleted && e.badgeKind === 'Visitor').length,
+  );
+  readonly baggageCount = computed(
+    () => this.allEntries().filter((e) => !e.deleted && e.badgeKind === 'Baggage').length,
+  );
+  readonly paperCount = computed(
+    () => this.allEntries().filter((e) => !e.deleted && e.badgeKind === 'Paper').length,
+  );
+
+  async completeActive(e: VisitorDisplayRow): Promise<void> {
+    if (e.entityKind === 'visitor') {
+      await this.visitorsRepo.markVisitorCheckedOut(e.id);
+      await this.outbox.enqueue({
+        entityType: 'visitor',
+        entityId: e.id,
+        type: 'visitor.checkout',
+        label: `Check out visitor ${e.title}`,
+        payload: { checkedOutAt: new Date().toISOString() },
+      });
+    } else if (e.entityKind === 'baggage') {
+      await this.visitorsRepo.markBaggageReturned(e.id);
+      await this.outbox.enqueue({
+        entityType: 'baggage',
+        entityId: e.id,
+        type: 'baggage.return',
+        label: `Return baggage ${e.title}`,
+        payload: { returnedAt: new Date().toISOString() },
+      });
+    } else {
+      await this.visitorsRepo.markPaperReturned(e.id);
+      await this.outbox.enqueue({
+        entityType: 'paper_loan',
+        entityId: e.id,
+        type: 'paper_loan.return',
+        label: `Return paper ${e.title}`,
+        payload: { returnedAt: new Date().toISOString() },
+      });
+    }
+    this.sync.scheduleDebouncedSync();
+    await this.auth.notify('Updated & queued for sync');
   }
 
-  async load(): Promise<void> {
-    this.entries = await this.data.getVisitors();
-    this.cdr.detectChanges();
-  }
+  async softDelete(e: VisitorDisplayRow): Promise<void> {
+    if (this.auth.role() !== 'OIC') return;
+    const reason =
+      typeof window !== 'undefined'
+        ? window.prompt(`Reason for removing ${e.title}'s entry:`, 'Duplicate or mistaken entry')
+        : 'Removed by OIC';
+    if (!reason?.trim()) return;
 
-  get filtered(): VisitorEntry[] {
-    return this.filter === 'All' ? this.entries : this.entries.filter((e) => e.kind === this.filter);
-  }
+    const user = this.auth.currentUser();
+    if (!user) return;
+    await this.visitorsRepo.applySoftDelete(
+      e.entityKind,
+      e.id,
+      user.id,
+      user.fullName,
+      reason.trim(),
+    );
+    const opType =
+      e.entityKind === 'visitor'
+        ? 'visitor.remove'
+        : e.entityKind === 'baggage'
+          ? 'baggage.remove'
+          : 'paper_loan.remove';
 
-  count(kind: string): number {
-    return this.entries.filter((e) => e.kind === kind).length;
-  }
-
-  async markReturned(e: VisitorEntry): Promise<void> {
-    e.returned = true;
-    await this.auth.notify('Paper marked as returned (Phase 6 mock)');
-    this.cdr.detectChanges();
+    await this.outbox.enqueue({
+      entityType: e.entityKind,
+      entityId: e.id,
+      type: opType,
+      label: `Remove ${e.entityKind} entry`,
+      payload: { reason: reason.trim() },
+    });
+    this.sync.scheduleDebouncedSync();
+    await this.auth.notify('Entry soft-deleted & queued');
   }
 
   add(): void {

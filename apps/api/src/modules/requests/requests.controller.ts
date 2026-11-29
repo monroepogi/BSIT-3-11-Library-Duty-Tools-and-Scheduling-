@@ -1,0 +1,526 @@
+import { randomUUID } from 'node:crypto';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Injectable,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type {
+  AttachmentMetaDto,
+  CancelRequestDto,
+  CreateLeaveRequestDto,
+  CreateSwapRequestDto,
+  DecideRequestDto,
+  EndorseRequestDto,
+  LeaveRequestDto,
+  RequestStatus,
+  SwapRequestDto,
+  UploadAttachmentRequestDto,
+  UserProfileDto,
+} from '@vits/shared-types';
+import { VitsHttpException } from '../../common/api-error';
+import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
+import { FcmPushAdapter, InMemoryStorageAdapter } from '../../common/ports';
+import { InMemoryApiStore } from '../../repositories/in-memory.store';
+
+@Injectable()
+export class RequestsService {
+  constructor(
+    @Inject(InMemoryApiStore) private readonly store: InMemoryApiStore,
+    @Inject(InMemoryStorageAdapter) private readonly storage: InMemoryStorageAdapter,
+    @Inject(FcmPushAdapter) private readonly push: FcmPushAdapter,
+  ) {}
+
+  uploadAttachment(dto: UploadAttachmentRequestDto): AttachmentMetaDto {
+    if (!dto?.fileName || !dto?.mimeType || !dto?.contentBase64) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'fileName, mimeType, and contentBase64 are required.',
+      );
+    }
+    return this.storage.putObject({
+      fileName: dto.fileName,
+      mimeType: dto.mimeType,
+      contentBase64: dto.contentBase64,
+    });
+  }
+
+  registerPushToken(userId: string, token: string): { registered: boolean } {
+    const clean = token?.trim();
+    if (!clean) {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'Push token is required.');
+    }
+    const existing = this.store.pushTokens.get(userId) ?? new Set<string>();
+    existing.add(clean);
+    this.store.pushTokens.set(userId, existing);
+    return { registered: true };
+  }
+
+  createSwapRequest(dto: CreateSwapRequestDto, actor: UserProfileDto): SwapRequestDto {
+    if (!dto.requesterShiftId || !dto.targetUserId || !dto.reason?.trim()) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'requesterShiftId, targetUserId, and reason are required.',
+      );
+    }
+    if (dto.targetUserId === actor.id) {
+      throw new VitsHttpException(400, 'SELF_ACTION_FORBIDDEN', 'You cannot swap a shift with yourself.');
+    }
+
+    const reqShift = this.store.shifts.find(
+      (s) => s.id === dto.requesterShiftId && s.userId === actor.id,
+    );
+    if (!reqShift) {
+      throw new VitsHttpException(
+        404,
+        'RESOURCE_NOT_FOUND',
+        'Requester shift not found for current student.',
+      );
+    }
+
+    const targetUser = this.store.findUserById(dto.targetUserId)?.profile;
+    if (!targetUser || targetUser.role !== 'student' || !targetUser.active) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Target student not found or inactive.');
+    }
+
+    const targetShift = dto.targetShiftId
+      ? this.store.shifts.find((s) => s.id === dto.targetShiftId)
+      : undefined;
+
+    if (dto.id) {
+      const existing = this.store.swapRequests.find((r) => r.id === dto.id);
+      if (existing) return existing;
+    }
+
+    const now = new Date().toISOString();
+    const initialStatus: RequestStatus = dto.submitNow ? 'pending_endorsement' : 'draft';
+    const created: SwapRequestDto = {
+      id: dto.id ?? `swp-${randomUUID().slice(0, 8)}`,
+      kind: 'swap',
+      semesterId: reqShift.semesterId,
+      sectionId: reqShift.sectionId,
+      sectionName: reqShift.sectionName,
+      requesterUserId: actor.id,
+      requesterName: actor.fullName,
+      requesterShiftId: reqShift.id,
+      requesterShiftLabel: `${reqShift.shiftDate} • ${reqShift.sectionName}`,
+      targetUserId: targetUser.id,
+      targetUserName: targetUser.fullName,
+      targetShiftId: targetShift?.id ?? null,
+      targetShiftLabel: targetShift ? `${targetShift.shiftDate} • ${targetShift.sectionName}` : null,
+      reason: dto.reason.trim(),
+      status: initialStatus,
+      endorsedBy: null,
+      endorsedAt: null,
+      decidedBy: null,
+      decidedAt: null,
+      decisionRemarks: null,
+      createdAt: now,
+      events: [
+        {
+          id: `ev-${randomUUID().slice(0, 8)}`,
+          actorName: actor.fullName,
+          actorRole: actor.role,
+          fromStatus: null,
+          toStatus: initialStatus,
+          remarks: dto.submitNow ? 'Submitted for OIC endorsement.' : 'Saved as draft.',
+          createdAt: now,
+        },
+      ],
+      version: 1,
+    };
+
+    this.store.swapRequests.unshift(created);
+    this.store.appendAudit(actor, 'request.swap_created', 'swap_request', created.id, created.reason);
+    this.recordRequestChange('swap_requests', created);
+
+    if (initialStatus === 'pending_endorsement') {
+      this.notifySectionOics(
+        created.sectionId,
+        'New Swap Request',
+        `${actor.fullName} requested a shift swap in ${created.sectionName}.`,
+        { requestId: created.id, kind: 'swap' },
+      );
+    }
+
+    return created;
+  }
+
+  createLeaveRequest(dto: CreateLeaveRequestDto, actor: UserProfileDto): LeaveRequestDto {
+    if (!dto.shiftId || !dto.reason?.trim()) {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'shiftId and reason are required.');
+    }
+    const shift = this.store.shifts.find((s) => s.id === dto.shiftId && s.userId === actor.id);
+    if (!shift) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Shift not found for current student.');
+    }
+
+    if (dto.id) {
+      const existing = this.store.leaveRequests.find((r) => r.id === dto.id);
+      if (existing) return existing;
+    }
+
+    const now = new Date().toISOString();
+    const initialStatus: RequestStatus = dto.submitNow ? 'pending_endorsement' : 'draft';
+    const created: LeaveRequestDto = {
+      id: dto.id ?? `lve-${randomUUID().slice(0, 8)}`,
+      kind: 'leave',
+      semesterId: shift.semesterId,
+      sectionId: shift.sectionId,
+      sectionName: shift.sectionName,
+      requesterUserId: actor.id,
+      requesterName: actor.fullName,
+      shiftId: shift.id,
+      shiftLabel: `${shift.shiftDate} • ${shift.sectionName}`,
+      leaveType: dto.leaveType ?? 'academic',
+      reason: dto.reason.trim(),
+      attachments: Array.isArray(dto.attachments) ? dto.attachments : [],
+      status: initialStatus,
+      endorsedBy: null,
+      endorsedAt: null,
+      decidedBy: null,
+      decidedAt: null,
+      decisionRemarks: null,
+      createdAt: now,
+      events: [
+        {
+          id: `ev-${randomUUID().slice(0, 8)}`,
+          actorName: actor.fullName,
+          actorRole: actor.role,
+          fromStatus: null,
+          toStatus: initialStatus,
+          remarks: dto.submitNow ? 'Submitted for OIC endorsement.' : 'Saved as draft.',
+          createdAt: now,
+        },
+      ],
+      version: 1,
+    };
+
+    this.store.leaveRequests.unshift(created);
+    this.store.appendAudit(actor, 'request.leave_created', 'leave_request', created.id, created.reason);
+    this.recordRequestChange('leave_requests', created);
+
+    if (initialStatus === 'pending_endorsement') {
+      this.notifySectionOics(
+        created.sectionId,
+        'New Leave Request',
+        `${actor.fullName} submitted a ${created.leaveType} leave request in ${created.sectionName}.`,
+        { requestId: created.id, kind: 'leave' },
+      );
+    }
+
+    return created;
+  }
+
+  listMine(actor: UserProfileDto): {
+    swapRequests: SwapRequestDto[];
+    leaveRequests: LeaveRequestDto[];
+  } {
+    if (actor.role === 'admin') {
+      return {
+        swapRequests: this.store.swapRequests,
+        leaveRequests: this.store.leaveRequests,
+      };
+    }
+    if (actor.role === 'oic') {
+      return {
+        swapRequests: this.store.swapRequests.filter((r) => actor.sectionIds.includes(r.sectionId)),
+        leaveRequests: this.store.leaveRequests.filter((r) => actor.sectionIds.includes(r.sectionId)),
+      };
+    }
+    return {
+      swapRequests: this.store.swapRequests.filter(
+        (r) => r.requesterUserId === actor.id || r.targetUserId === actor.id,
+      ),
+      leaveRequests: this.store.leaveRequests.filter((r) => r.requesterUserId === actor.id),
+    };
+  }
+
+  cancelRequest(
+    id: string,
+    dto: CancelRequestDto,
+    actor: UserProfileDto,
+  ): SwapRequestDto | LeaveRequestDto {
+    const target = this.findRequestOrThrow(id, dto.requestKind);
+    if (target.requesterUserId !== actor.id) {
+      throw new VitsHttpException(
+        403,
+        'AUTH_INSUFFICIENT_ROLE',
+        'Only the requesting student can cancel this request.',
+      );
+    }
+    if (target.status !== 'draft' && target.status !== 'pending_endorsement') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        `Cannot cancel a request in "${target.status}" state.`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const prev = target.status;
+    target.status = 'cancelled';
+    target.version += 1;
+    target.events.push({
+      id: `ev-${randomUUID().slice(0, 8)}`,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      fromStatus: prev,
+      toStatus: 'cancelled',
+      remarks: dto.reason?.trim() || 'Cancelled by requester.',
+      createdAt: now,
+    });
+
+    this.store.appendAudit(actor, 'request.cancelled', `${target.kind}_request`, target.id, dto.reason ?? '');
+    this.recordRequestChange(target.kind === 'swap' ? 'swap_requests' : 'leave_requests', target);
+    return target;
+  }
+
+  endorseRequest(
+    id: string,
+    dto: EndorseRequestDto,
+    actor: UserProfileDto,
+  ): SwapRequestDto | LeaveRequestDto {
+    if (actor.role !== 'oic') {
+      throw new VitsHttpException(403, 'AUTH_INSUFFICIENT_ROLE', 'Only OICs can endorse requests.');
+    }
+    const target = this.findRequestOrThrow(id, dto.requestKind);
+    if (target.requesterUserId === actor.id) {
+      throw new VitsHttpException(403, 'SELF_ACTION_FORBIDDEN', 'You cannot endorse your own request.');
+    }
+    if (!actor.sectionIds.includes(target.sectionId)) {
+      throw new VitsHttpException(
+        403,
+        'SECTION_MISMATCH',
+        'Request belongs to a section outside your assignment.',
+      );
+    }
+    if (target.status !== 'pending_endorsement') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        `Request must be pending_endorsement to endorse/decline (currently "${target.status}").`,
+      );
+    }
+
+    const nextStatus: RequestStatus = dto.action === 'endorse' ? 'endorsed' : 'rejected';
+    const now = new Date().toISOString();
+    const prev = target.status;
+    target.status = nextStatus;
+    target.endorsedBy = actor.fullName;
+    target.endorsedAt = now;
+    if (nextStatus === 'rejected') {
+      target.decidedBy = actor.fullName;
+      target.decidedAt = now;
+      target.decisionRemarks = dto.remarks?.trim() || 'Declined by OIC.';
+    }
+    target.version += 1;
+    target.events.push({
+      id: `ev-${randomUUID().slice(0, 8)}`,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      fromStatus: prev,
+      toStatus: nextStatus,
+      remarks: dto.remarks?.trim() || null,
+      createdAt: now,
+    });
+
+    this.store.appendAudit(
+      actor,
+      `request.${nextStatus}`,
+      `${target.kind}_request`,
+      target.id,
+      dto.remarks?.trim() || '',
+    );
+    this.recordRequestChange(target.kind === 'swap' ? 'swap_requests' : 'leave_requests', target);
+
+    void this.push.notifyUser(
+      target.requesterUserId,
+      nextStatus === 'endorsed' ? 'Request Endorsed' : 'Request Declined',
+      `Your ${target.kind} request (${target.sectionName}) was ${nextStatus} by ${actor.fullName}.`,
+      { requestId: target.id, status: nextStatus },
+    );
+
+    return target;
+  }
+
+  decideRequest(
+    id: string,
+    dto: DecideRequestDto,
+    admin: UserProfileDto,
+  ): SwapRequestDto | LeaveRequestDto {
+    if (admin.role !== 'admin') {
+      throw new VitsHttpException(403, 'AUTH_INSUFFICIENT_ROLE', 'Only admins can make final decisions.');
+    }
+    const target = this.findRequestOrThrow(id, dto.requestKind);
+    if (target.status !== 'endorsed') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        `Request must be endorsed before admin decision (currently "${target.status}").`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const prev = target.status;
+    target.status = dto.decision;
+    target.decidedBy = admin.fullName;
+    target.decidedAt = now;
+    target.decisionRemarks = dto.remarks?.trim() || null;
+    target.version += 1;
+    target.events.push({
+      id: `ev-${randomUUID().slice(0, 8)}`,
+      actorName: admin.fullName,
+      actorRole: 'admin',
+      fromStatus: prev,
+      toStatus: dto.decision,
+      remarks: target.decisionRemarks,
+      createdAt: now,
+    });
+
+    this.store.appendAudit(
+      admin,
+      `request.${dto.decision}`,
+      `${target.kind}_request`,
+      target.id,
+      target.decisionRemarks ?? '',
+    );
+    this.recordRequestChange(target.kind === 'swap' ? 'swap_requests' : 'leave_requests', target);
+
+    void this.push.notifyUser(
+      target.requesterUserId,
+      dto.decision === 'approved' ? 'Request Approved' : 'Request Rejected',
+      `Your ${target.kind} request (${target.sectionName}) was ${dto.decision} by Admin ${admin.fullName}.`,
+      { requestId: target.id, status: dto.decision },
+    );
+
+    return target;
+  }
+
+  private findRequestOrThrow(id: string, kind?: string): SwapRequestDto | LeaveRequestDto {
+    if (kind === 'swap') {
+      const swap = this.store.swapRequests.find((r) => r.id === id);
+      if (!swap) throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Swap request not found.');
+      return swap;
+    }
+    if (kind === 'leave') {
+      const leave = this.store.leaveRequests.find((r) => r.id === id);
+      if (!leave) throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Leave request not found.');
+      return leave;
+    }
+    const target =
+      this.store.swapRequests.find((r) => r.id === id) ??
+      this.store.leaveRequests.find((r) => r.id === id);
+    if (!target) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Request not found.');
+    }
+    return target;
+  }
+
+  private recordRequestChange(
+    table: 'swap_requests' | 'leave_requests',
+    req: SwapRequestDto | LeaveRequestDto,
+  ): void {
+    if (req.kind === 'swap') {
+      this.store.persistence.persistSwapRequest(req);
+    } else {
+      this.store.persistence.persistLeaveRequest(req);
+    }
+    const userIds =
+      req.kind === 'swap' ? [req.requesterUserId, req.targetUserId] : [req.requesterUserId];
+    this.store.recordChange(
+      table,
+      req.id,
+      'upsert',
+      req as unknown as Record<string, unknown>,
+      req.version,
+      userIds,
+      [req.sectionId],
+    );
+  }
+
+  private notifySectionOics(
+    sectionId: string,
+    title: string,
+    body: string,
+    data: Record<string, string>,
+  ): void {
+    for (const u of this.store.users) {
+      if (u.profile.role === 'oic' && u.profile.active && u.profile.sectionIds.includes(sectionId)) {
+        void this.push.notifyUser(u.profile.id, title, body, data);
+      }
+    }
+  }
+}
+
+@ApiTags('requests')
+@ApiBearerAuth()
+@Controller()
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class RequestsController {
+  constructor(@Inject(RequestsService) private readonly requests: RequestsService) {}
+
+  @Post('swap-requests')
+  @Roles('student')
+  createSwap(@Body() body: CreateSwapRequestDto, @CurrentUser() user: UserProfileDto): SwapRequestDto {
+    return this.requests.createSwapRequest(body, user);
+  }
+
+  @Post('leave-requests')
+  @Roles('student')
+  createLeave(@Body() body: CreateLeaveRequestDto, @CurrentUser() user: UserProfileDto): LeaveRequestDto {
+    return this.requests.createLeaveRequest(body, user);
+  }
+
+  @Get('requests/mine')
+  @Roles('student', 'oic', 'admin')
+  listMine(@CurrentUser() user: UserProfileDto) {
+    return this.requests.listMine(user);
+  }
+
+  @Patch('requests/:id/cancel')
+  @Roles('student')
+  cancel(
+    @Param('id') id: string,
+    @Body() body: CancelRequestDto,
+    @CurrentUser() user: UserProfileDto,
+  ) {
+    return this.requests.cancelRequest(id, body, user);
+  }
+
+  @Patch('requests/:id/endorse')
+  @Roles('oic')
+  endorse(
+    @Param('id') id: string,
+    @Body() body: EndorseRequestDto,
+    @CurrentUser() user: UserProfileDto,
+  ) {
+    return this.requests.endorseRequest(id, body, user);
+  }
+
+  @Post('attachments')
+  @HttpCode(201)
+  @Roles('student', 'oic', 'admin')
+  uploadAttachment(@Body() body: UploadAttachmentRequestDto): AttachmentMetaDto {
+    return this.requests.uploadAttachment(body);
+  }
+
+  @Post('devices/push-token')
+  @HttpCode(200)
+  @Roles('student', 'oic', 'admin')
+  registerPushToken(
+    @Body() body: { token: string },
+    @CurrentUser() user: UserProfileDto,
+  ): { registered: boolean } {
+    return this.requests.registerPushToken(user.id, body?.token);
+  }
+}

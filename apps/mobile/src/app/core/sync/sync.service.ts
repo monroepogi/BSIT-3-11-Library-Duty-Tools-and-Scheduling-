@@ -4,14 +4,19 @@ import { Capacitor } from '@capacitor/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient, ConnectivityService } from '@vits/shared-network';
 import type {
+  BaggageRecordDto,
   HoursSummaryDto,
+  LeaveRequestDto,
+  PaperLoanDto,
   ShiftDto,
+  SwapRequestDto,
   SyncPullChangeDto,
   SyncPullResponseDto,
   SyncPushRequestDto,
   SyncPushResponseDto,
   TaskDto,
   UserProfileDto,
+  VisitorLogDto,
 } from '@vits/shared-types';
 import { SecureVaultService } from '../secure-vault.service';
 import { LocalDbService } from '../db/local-db.service';
@@ -219,6 +224,71 @@ export class SyncService {
 
     if (change.table === 'profile') {
       draft.cachedProfile = change.data as unknown as UserProfileDto;
+      return;
+    }
+
+    if (change.table === 'swap_requests') {
+      const req = change.data as unknown as SwapRequestDto;
+      const idx = draft.cachedSwapRequests.findIndex((r) => r.id === change.id);
+      if (change.op === 'delete') {
+        draft.cachedSwapRequests = draft.cachedSwapRequests.filter((r) => r.id !== change.id);
+      } else if (idx >= 0) {
+        if (req.version >= draft.cachedSwapRequests[idx].version) draft.cachedSwapRequests[idx] = req;
+      } else {
+        draft.cachedSwapRequests.unshift(req);
+      }
+      return;
+    }
+
+    if (change.table === 'leave_requests') {
+      const req = change.data as unknown as LeaveRequestDto;
+      const idx = draft.cachedLeaveRequests.findIndex((r) => r.id === change.id);
+      if (change.op === 'delete') {
+        draft.cachedLeaveRequests = draft.cachedLeaveRequests.filter((r) => r.id !== change.id);
+      } else if (idx >= 0) {
+        if (req.version >= draft.cachedLeaveRequests[idx].version) draft.cachedLeaveRequests[idx] = req;
+      } else {
+        draft.cachedLeaveRequests.unshift(req);
+      }
+      return;
+    }
+
+    if (change.table === 'visitors') {
+      const rec = change.data as unknown as VisitorLogDto;
+      const idx = draft.cachedVisitors.findIndex((v) => v.id === change.id);
+      if (change.op === 'delete' && draft.cachedProfile?.role === 'student') {
+        draft.cachedVisitors = draft.cachedVisitors.filter((v) => v.id !== change.id);
+      } else if (idx >= 0) {
+        if (rec.version >= draft.cachedVisitors[idx].version) draft.cachedVisitors[idx] = rec;
+      } else if (change.op !== 'delete' || draft.cachedProfile?.role === 'oic') {
+        draft.cachedVisitors.unshift(rec);
+      }
+      return;
+    }
+
+    if (change.table === 'baggage') {
+      const rec = change.data as unknown as BaggageRecordDto;
+      const idx = draft.cachedBaggage.findIndex((b) => b.id === change.id);
+      if (change.op === 'delete' && draft.cachedProfile?.role === 'student') {
+        draft.cachedBaggage = draft.cachedBaggage.filter((b) => b.id !== change.id);
+      } else if (idx >= 0) {
+        if (rec.version >= draft.cachedBaggage[idx].version) draft.cachedBaggage[idx] = rec;
+      } else if (change.op !== 'delete' || draft.cachedProfile?.role === 'oic') {
+        draft.cachedBaggage.unshift(rec);
+      }
+      return;
+    }
+
+    if (change.table === 'paper_loans') {
+      const rec = change.data as unknown as PaperLoanDto;
+      const idx = draft.cachedPaperLoans.findIndex((p) => p.id === change.id);
+      if (change.op === 'delete' && draft.cachedProfile?.role === 'student') {
+        draft.cachedPaperLoans = draft.cachedPaperLoans.filter((p) => p.id !== change.id);
+      } else if (idx >= 0) {
+        if (rec.version >= draft.cachedPaperLoans[idx].version) draft.cachedPaperLoans[idx] = rec;
+      } else if (change.op !== 'delete' || draft.cachedProfile?.role === 'oic') {
+        draft.cachedPaperLoans.unshift(rec);
+      }
     }
   }
 

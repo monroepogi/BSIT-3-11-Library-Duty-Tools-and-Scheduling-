@@ -16,6 +16,7 @@ import type {
   SyncPushResponseDto,
 } from '@vits/shared-types';
 import { AppModule } from './app.module';
+import { FcmPushAdapter } from './common/ports';
 import { configureVitsApp } from './main';
 import { DEMO_API_PASSWORD, InMemoryApiStore } from './repositories/in-memory.store';
 
@@ -41,6 +42,8 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
   it('GET /v1/health responds unauthenticated', async () => {
     const res = await request(app.getHttpServer()).get('/v1/health').expect(200);
     expect(res.body.status).toBe('ok');
+    expect(res.body.database).toBeTruthy();
+    expect(['in-memory', 'postgres']).toContain(res.body.database.mode);
   });
 
   it('rejects wrong password, admin on mobile client, expired JWT, and student on OIC routes', async () => {
@@ -339,5 +342,321 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .set('Authorization', `Bearer ${adminAuth.accessToken}`)
       .expect(200);
     expect(reportRes.body.totalStudents).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Phase 6: enforces request state machine, attachment validation, push dispatch & Visitor log role rules', async () => {
+    const pushAdapter = app.get(FcmPushAdapter);
+
+    const stuAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const oicAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const adminAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'admin')
+        .send({ email: 'admin@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    // 1. Attachment MIME and size validation
+    await request(app.getHttpServer())
+      .post('/v1/attachments')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ fileName: 'evil.exe', mimeType: 'application/x-msdownload', contentBase64: 'SGVsbG8=' })
+      .expect(400);
+
+    const oversizedBase64 = Buffer.alloc(5 * 1024 * 1024 + 10, 65).toString('base64');
+    await request(app.getHttpServer())
+      .post('/v1/attachments')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ fileName: 'huge.pdf', mimeType: 'application/pdf', contentBase64: oversizedBase64 })
+      .expect(400);
+
+    const attRes = await request(app.getHttpServer())
+      .post('/v1/attachments')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        fileName: 'med-cert.pdf',
+        mimeType: 'application/pdf',
+        contentBase64: Buffer.from('%PDF-1.4 sample').toString('base64'),
+      })
+      .expect(201);
+    expect(attRes.body.id).toBeTruthy();
+
+    // 2. Self-swap rejected (400 SELF_ACTION_FORBIDDEN)
+    await request(app.getHttpServer())
+      .post('/v1/swap-requests')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        requesterShiftId: 'shf-today-maria',
+        targetUserId: stuAuth.user.id,
+        reason: 'Invalid self swap',
+        submitNow: true,
+      })
+      .expect(400);
+
+    // 3. Valid leave request -> Admin cannot decide before endorsement -> OIC endorse -> Admin approve
+    const leaveRes = await request(app.getHttpServer())
+      .post('/v1/leave-requests')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        shiftId: 'shf-today-maria',
+        leaveType: 'sick',
+        reason: 'Fever',
+        attachments: [attRes.body],
+        submitNow: true,
+      })
+      .expect(201);
+    const leaveId = leaveRes.body.id as string;
+
+    await request(app.getHttpServer())
+      .patch(`/v1/requests/${leaveId}/decision`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ requestKind: 'leave', decision: 'approved' })
+      .expect(409);
+
+    const endorsed = await request(app.getHttpServer())
+      .patch(`/v1/requests/${leaveId}/endorse`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ requestKind: 'leave', action: 'endorse', remarks: 'Verified cert' })
+      .expect(200);
+    expect(endorsed.body.status).toBe('endorsed');
+
+    const approved = await request(app.getHttpServer())
+      .patch(`/v1/requests/${leaveId}/decision`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ requestKind: 'leave', decision: 'approved', remarks: 'Rest well' })
+      .expect(200);
+    expect(approved.body.status).toBe('approved');
+    expect(approved.body.events.length).toBe(3);
+    expect(pushAdapter.sentNotifications.some((n) => n.userId === stuAuth.user.id)).toBe(true);
+    expect(store.auditLog.some((a) => a.entityId === leaveId)).toBe(true);
+
+    // Student can cancel another draft/pending request, not an approved one
+    await request(app.getHttpServer())
+      .patch(`/v1/requests/${leaveId}/cancel`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ requestKind: 'leave', reason: 'Changed mind' })
+      .expect(409);
+
+    const swapRes = await request(app.getHttpServer())
+      .post('/v1/swap-requests')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        requesterShiftId: 'shf-tomorrow-maria',
+        targetUserId: 'usr-student-liam',
+        reason: 'Schedule clash',
+        submitNow: true,
+      })
+      .expect(201);
+    await request(app.getHttpServer())
+      .patch(`/v1/requests/${swapRes.body.id}/cancel`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ requestKind: 'swap', reason: 'Resolved locally' })
+      .expect(200);
+
+    // 4. Visitor's Log role matrix: student create/return allowed; edit/soft-delete/include_deleted forbidden (403)
+    const visCreated = await request(app.getHttpServer())
+      .post('/v1/visitors')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        sectionId: 'sec-reserve',
+        visitorName: 'Juan Dela Cruz',
+        affiliation: 'university_student',
+        purpose: 'Reading thesis',
+      })
+      .expect(201);
+    const visId = visCreated.body.id as string;
+
+    await request(app.getHttpServer())
+      .patch(`/v1/visitors/${visId}/checkout`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({})
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/visitors/${visId}`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ purpose: 'Tampered' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/v1/visitors/${visId}`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ reason: 'Student cannot delete' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/v1/visitors?include_deleted=true')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(403);
+
+    // OIC soft-delete requires reason (400 if blank), succeeds when provided, and surfaces on include_deleted=true
+    await request(app.getHttpServer())
+      .delete(`/v1/visitors/${visId}`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ reason: '   ' })
+      .expect(400);
+
+    const deleted = await request(app.getHttpServer())
+      .delete(`/v1/visitors/${visId}`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ reason: 'Logged under wrong section' })
+      .expect(200);
+    expect(deleted.body.deletedAt).toBeTruthy();
+
+    const oicDeletedList = await request(app.getHttpServer())
+      .get('/v1/visitors?include_deleted=true')
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .expect(200);
+    expect(oicDeletedList.body.visitors.some((v: { id: string }) => v.id === visId)).toBe(true);
+
+    // 5. Offline sync push for paper_loan.borrow & paper_loan.return + summary check
+    const pushRes = await request(app.getHttpServer())
+      .post('/v1/sync/push')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        batchId: 'batch-p6-vis',
+        deviceId: 'dev-stu-1',
+        clientSentWallTs: new Date().toISOString(),
+        clientSentMonoMs: 1000,
+        bootId: 'boot-1',
+        ops: [
+          {
+            opId: 'op-pap-1',
+            type: 'paper_loan.borrow',
+            entityId: 'pap-sync-1',
+            payload: {
+              sectionId: 'sec-reserve',
+              paperCode: 'TH-999',
+              paperTitle: 'Distributed Sync',
+              paperType: 'thesis',
+              borrowerName: 'Ana Sy',
+              borrowerIdNumber: '2025-123',
+            },
+            createdWallTs: new Date().toISOString(),
+            createdMonoMs: 1100,
+            bootId: 'boot-1',
+          },
+          {
+            opId: 'op-pap-2',
+            type: 'paper_loan.return',
+            entityId: 'pap-sync-1',
+            payload: {},
+            createdWallTs: new Date().toISOString(),
+            createdMonoMs: 1200,
+            bootId: 'boot-1',
+          },
+        ],
+      })
+      .expect(200);
+    expect(pushRes.body.results.map((r: { status: string }) => r.status)).toEqual(['applied', 'applied']);
+
+    const summaryRes = await request(app.getHttpServer())
+      .get('/v1/visitor-log/summary')
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .expect(200);
+    expect(summaryRes.body.papersReturned).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Phases 7–8: publishes schedule shifts to pull ledger and exports CSV/PDF compliance reports via StoragePort', async () => {
+    const adminAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'admin')
+        .send({ email: 'admin@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const pubRes = await request(app.getHttpServer())
+      .post('/v1/admin/schedule/publish')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ semesterId: 'sem-2026-1' })
+      .expect(200);
+    expect(pubRes.body.generatedShiftsCount).toBeGreaterThanOrEqual(2);
+
+    const csvRes = await request(app.getHttpServer())
+      .get('/v1/admin/reports/compliance?format=csv')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    expect(csvRes.body.mimeType).toBe('text/csv');
+    const csvText = Buffer.from(csvRes.body.contentBase64 as string, 'base64').toString('utf8');
+    expect(csvText).toContain('section_id,section_name');
+    expect(csvText).toContain('Periodicals & Serials');
+
+    const pdfRes = await request(app.getHttpServer())
+      .get('/v1/admin/reports/compliance?format=pdf')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    expect(pdfRes.body.mimeType).toBe('application/pdf');
+    const pdfText = Buffer.from(pdfRes.body.contentBase64 as string, 'base64').toString('utf8');
+    expect(pdfText.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdfText).toContain('%%EOF');
+
+    const dlRes = await request(app.getHttpServer())
+      .get(`/v1/admin/reports/exports/${pdfRes.body.storageId}/download`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    expect(dlRes.body.storageId).toBe(pdfRes.body.storageId);
+
+    const dbHealthRes = await request(app.getHttpServer())
+      .get('/v1/admin/database/health')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    expect(['postgres', 'in-memory']).toContain(dbHealthRes.body.mode);
+    expect(['primary', 'backup']).toContain(dbHealthRes.body.activeDb);
+    expect(typeof dbHealthRes.body.autoFailover).toBe('boolean');
+
+    // Phase 2 OLAP Analytics endpoints: 200 for Admin, 403 for Student & OIC
+    const stuTokens = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+    const oicTokens = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const analyticsPaths = [
+      '/v1/admin/analytics/freshness',
+      '/v1/admin/analytics/compliance',
+      '/v1/admin/analytics/sections?grain=week',
+      '/v1/admin/analytics/requests-funnel',
+      '/v1/admin/analytics/visitor-traffic',
+      '/v1/admin/analytics/attendance-integrity',
+    ];
+    for (const path of analyticsPaths) {
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${stuTokens.accessToken}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${oicTokens.accessToken}`)
+        .expect(403);
+    }
   });
 });

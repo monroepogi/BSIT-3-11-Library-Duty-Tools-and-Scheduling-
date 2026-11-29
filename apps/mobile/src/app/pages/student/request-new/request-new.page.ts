@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   IonBackButton,
@@ -17,9 +17,25 @@ import {
   IonToolbar,
   NavController,
 } from '@ionic/angular';
+import { firstValueFrom } from 'rxjs';
+import { ApiClient, ConnectivityService } from '@vits/shared-network';
+import type {
+  AttachmentMetaDto,
+  LeaveRequestDto,
+  LeaveType,
+  SwapRequestDto,
+  UploadAttachmentRequestDto,
+} from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
-import { ShiftsRepository } from '../../../core/db/repositories';
-import { MockDataService } from '../../../services/mock-data/mock-data';
+import {
+  OutboxRepository,
+  RequestsRepository,
+  ShiftsRepository,
+} from '../../../core/db/repositories';
+import { SyncService } from '../../../core/sync/sync.service';
+
+const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const MAX_BYTES = 5 * 1024 * 1024;
 
 @Component({
   selector: 'app-request-new',
@@ -45,8 +61,12 @@ import { MockDataService } from '../../../services/mock-data/mock-data';
 })
 export class RequestNewPage {
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiClient);
+  private readonly connectivity = inject(ConnectivityService);
   private readonly shiftsRepo = inject(ShiftsRepository);
-  private readonly data = inject(MockDataService);
+  private readonly requestsRepo = inject(RequestsRepository);
+  private readonly outbox = inject(OutboxRepository);
+  private readonly sync = inject(SyncService);
   private readonly nav = inject(NavController);
 
   readonly shifts = computed(() => {
@@ -54,28 +74,178 @@ export class RequestNewPage {
     return this.shiftsRepo.shifts().filter((s) => s.userId === uid && s.status !== 'completed');
   });
 
+  readonly colleagueOptions = computed(() => {
+    const uid = this.auth.currentUser()?.id;
+    const defaults = [
+      { id: 'usr-student-liam', name: 'Liam Villanueva' },
+      { id: 'usr-student-maria', name: 'Maria Santos' },
+    ];
+    return defaults.filter((c) => c.id !== uid);
+  });
+
   kind: 'Swap' | 'Leave' = 'Swap';
   selectedShift = '';
+  targetUserId = '';
+  leaveType: LeaveType = 'academic';
   reason = '';
   fileName = '';
+  readonly attachmentError = signal<string | null>(null);
+  private uploadedAttachment: AttachmentMetaDto | null = null;
 
-  onFile(ev: Event): void {
+  async onFile(ev: Event): Promise<void> {
+    this.attachmentError.set(null);
     const f = (ev.target as HTMLInputElement).files?.[0];
-    this.fileName = f ? f.name : '';
+    if (!f) {
+      this.fileName = '';
+      this.uploadedAttachment = null;
+      return;
+    }
+    if (!ALLOWED_TYPES.has(f.type.toLowerCase())) {
+      this.attachmentError.set('Unsupported file type. Use PDF, JPEG, PNG, or WEBP.');
+      this.fileName = '';
+      this.uploadedAttachment = null;
+      return;
+    }
+    if (f.size > MAX_BYTES) {
+      this.attachmentError.set('File exceeds 5 MB limit.');
+      this.fileName = '';
+      this.uploadedAttachment = null;
+      return;
+    }
+
+    this.fileName = f.name;
+    if (this.connectivity.isOnline()) {
+      try {
+        const base64 = await this.readAsBase64(f);
+        this.uploadedAttachment = await firstValueFrom(
+          this.api.post<UploadAttachmentRequestDto, AttachmentMetaDto>(
+            '/attachments',
+            { fileName: f.name, mimeType: f.type, contentBase64: base64 },
+            { endpointGroup: 'requests' },
+          ),
+        );
+      } catch {
+        this.uploadedAttachment = {
+          id: `att-${crypto.randomUUID().slice(0, 8)}`,
+          fileName: f.name,
+          mimeType: f.type,
+          sizeBytes: f.size,
+        };
+      }
+    } else {
+      this.uploadedAttachment = {
+        id: `att-${crypto.randomUUID().slice(0, 8)}`,
+        fileName: f.name,
+        mimeType: f.type,
+        sizeBytes: f.size,
+      };
+    }
+  }
+
+  private readAsBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
   }
 
   async submit(): Promise<void> {
+    const user = this.auth.currentUser();
     const s = this.shifts().find((x) => x.id === this.selectedShift);
-    this.data.addRequest({
-      id: Date.now(),
-      kind: this.kind,
-      shiftLabel: s ? `${s.shiftDate} • ${s.sectionName}` : 'Unspecified shift',
-      reason: this.reason,
-      requester: this.auth.userName(),
-      submittedOn: 'Today',
-      status: 'Pending OIC',
-    });
-    await this.auth.notify(`${this.kind} request submitted (Phase 6 mock)`);
+    if (!user || !s) return;
+
+    const now = new Date().toISOString();
+    if (this.kind === 'Swap') {
+      const colleague =
+        this.colleagueOptions().find((c) => c.id === this.targetUserId) ??
+        this.colleagueOptions()[0];
+      if (!colleague) return;
+
+      const id = `swp-${crypto.randomUUID().slice(0, 8)}`;
+      const localReq: SwapRequestDto = {
+        id,
+        kind: 'swap',
+        semesterId: s.semesterId,
+        sectionId: s.sectionId,
+        sectionName: s.sectionName,
+        requesterUserId: user.id,
+        requesterName: user.fullName,
+        requesterShiftId: s.id,
+        requesterShiftLabel: `${s.shiftDate} • ${s.sectionName}`,
+        targetUserId: colleague.id,
+        targetUserName: colleague.name,
+        targetShiftId: null,
+        targetShiftLabel: null,
+        reason: this.reason.trim(),
+        status: 'pending_endorsement',
+        endorsedBy: null,
+        endorsedAt: null,
+        decidedBy: null,
+        decidedAt: null,
+        decisionRemarks: null,
+        createdAt: now,
+        events: [],
+        version: 1,
+      };
+      await this.requestsRepo.upsertLocalSwap(localReq);
+      await this.outbox.enqueue({
+        entityType: 'request',
+        entityId: id,
+        type: 'swap_request.submit',
+        label: `Swap request (${s.sectionName})`,
+        payload: {
+          requesterShiftId: s.id,
+          targetUserId: colleague.id,
+          reason: this.reason.trim(),
+          submitNow: true,
+        },
+      });
+    } else {
+      const id = `lve-${crypto.randomUUID().slice(0, 8)}`;
+      const attachments = this.uploadedAttachment ? [this.uploadedAttachment] : [];
+      const localReq: LeaveRequestDto = {
+        id,
+        kind: 'leave',
+        semesterId: s.semesterId,
+        sectionId: s.sectionId,
+        sectionName: s.sectionName,
+        requesterUserId: user.id,
+        requesterName: user.fullName,
+        shiftId: s.id,
+        shiftLabel: `${s.shiftDate} • ${s.sectionName}`,
+        leaveType: this.leaveType,
+        reason: this.reason.trim(),
+        attachments,
+        status: 'pending_endorsement',
+        endorsedBy: null,
+        endorsedAt: null,
+        decidedBy: null,
+        decidedAt: null,
+        decisionRemarks: null,
+        createdAt: now,
+        events: [],
+        version: 1,
+      };
+      await this.requestsRepo.upsertLocalLeave(localReq);
+      await this.outbox.enqueue({
+        entityType: 'request',
+        entityId: id,
+        type: 'leave_request.submit',
+        label: `Leave request (${s.sectionName})`,
+        payload: {
+          shiftId: s.id,
+          leaveType: this.leaveType,
+          reason: this.reason.trim(),
+          attachments,
+          submitNow: true,
+        },
+      });
+    }
+
+    this.sync.scheduleDebouncedSync();
+    await this.auth.notify(`${this.kind} request saved & queued`);
     await this.nav.navigateBack('/student/requests');
   }
 }

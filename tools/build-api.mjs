@@ -12,21 +12,31 @@ execSync('node node_modules/typescript/bin/tsc -p apps/api/tsconfig.app.json --n
 
 mkdirSync('dist/apps/api', { recursive: true });
 
-await esbuild.build({
-  entryPoints: ['apps/api/src/main.ts'],
+const commonEsbuildOptions = {
   bundle: true,
   platform: 'node',
   target: 'node22',
   format: 'cjs',
   tsconfig: 'apps/api/tsconfig.app.json',
-  outfile: 'dist/apps/api/main.cjs',
   packages: 'external',
   sourcemap: true,
   alias: {
     '@vits/shared-types': './libs/shared-types/src/index.ts',
     '@vits/shared-crypto': './libs/shared-crypto/src/index.ts',
   },
+};
+
+await esbuild.build({
+  ...commonEsbuildOptions,
+  entryPoints: ['apps/api/src/main.ts'],
+  outfile: 'dist/apps/api/main.cjs',
+});
+
+await esbuild.build({
+  ...commonEsbuildOptions,
+  entryPoints: ['apps/api/src/vercel.ts'],
+  outfile: 'dist/apps/api/vercel.cjs',
 });
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-console.log(`Built ${pkg.name} API bundle -> dist/apps/api/main.cjs`);
+console.log(`Built ${pkg.name} API bundles -> dist/apps/api/main.cjs & dist/apps/api/vercel.cjs`);

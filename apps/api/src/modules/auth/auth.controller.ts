@@ -3,14 +3,15 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Injectable, Post, Use
 import { JwtService } from '@nestjs/jwt';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthTokensResponseDto, UserProfileDto } from '@vits/shared-types';
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsOptional, IsString, MinLength } from 'class-validator';
 import { CurrentUser, JwtAuthGuard } from '../../common/auth.guards';
 import { VitsHttpException } from '../../common/api-error';
 import { verifyPasswordArgon2id } from '../../common/password.util';
 import { InMemoryApiStore } from '../../repositories/in-memory.store';
 
 export class LoginDto {
-  @IsEmail()
+  @IsString()
+  @MinLength(3)
   email!: string;
 
   @IsString()
@@ -115,6 +116,7 @@ export class AuthService {
     }
 
     existing.usedAt = new Date().toISOString();
+    this.store.persistence.persistSession(existing);
     return this.issueSessionTokens(
       userRecord.profile,
       existing.clientId,
@@ -134,6 +136,7 @@ export class AuthService {
     for (const sess of this.store.sessions.values()) {
       if (sess.userId === userId) {
         sess.revoked = true;
+        this.store.persistence.persistSession(sess);
       }
     }
     return { revoked: true };
@@ -151,7 +154,7 @@ export class AuthService {
       Date.now() + this.store.config.jwtRefreshTtlDays * 86_400_000,
     ).toISOString();
 
-    this.store.sessions.set(sid, {
+    const sess = {
       id: sid,
       familyId,
       userId: user.id,
@@ -161,7 +164,9 @@ export class AuthService {
       usedAt: null,
       revoked: false,
       expiresAt,
-    });
+    };
+    this.store.sessions.set(sid, sess);
+    this.store.persistence.persistSession(sess);
 
     const accessToken = await this.jwt.signAsync(
       { sub: user.id, role: user.role, sid, clientId },

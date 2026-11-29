@@ -14,33 +14,57 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type {
-  BulkCsvImportResultDto,
-  ComplianceReportDto,
-  CreateScheduleTemplateDto,
-  CreateSectionDto,
-  CreateSemesterDto,
-  CreateUserDto,
-  CsvImportRowDto,
-  DecideRequestDto,
-  DiscrepancyDto,
-  HourCapDto,
-  LeaveRequestDto,
-  PublishScheduleResultDto,
-  ResolveDiscrepancyDto,
-  ScheduleTemplateDto,
-  SectionDto,
-  SemesterDto,
-  SwapRequestDto,
-  SyncBatchDto,
-  UpdateUserDto,
-  UserProfileDto,
-  UserRole,
+import {
+  getLibraryDateString,
+  type BulkCsvImportResultDto,
+  type ComplianceExportResponseDto,
+  type ComplianceReportDto,
+  type CreateScheduleTemplateDto,
+  type CreateSectionDto,
+  type CreateSemesterDto,
+  type CreateUserDto,
+  type CsvImportRowDto,
+  type DecideRequestDto,
+  type DiscrepancyDto,
+  type HourCapDto,
+  type LeaveRequestDto,
+  type PublishScheduleResultDto,
+  type ResolveDiscrepancyDto,
+  type ScheduleTemplateDto,
+  type SectionDto,
+  type SemesterDto,
+  type ShiftDto,
+  type SwapRequestDto,
+  type SyncBatchDto,
+  type UpdateUserDto,
+  type UserProfileDto,
+  type UserRole,
 } from '@vits/shared-types';
 import { VitsHttpException } from '../../common/api-error';
 import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
 import { hashPasswordArgon2id } from '../../common/password.util';
+import { InMemoryStorageAdapter } from '../../common/ports';
+import { generateComplianceCsv, generateCompliancePdf } from '../../common/report-export.util';
+import { DualDatabaseHealth, DualSupabaseService } from '../../database/dual-supabase.service';
 import { DEMO_API_PASSWORD, InMemoryApiStore } from '../../repositories/in-memory.store';
+import { RequestsService } from '../requests/requests.controller';
+
+const VALID_DAYS_OF_WEEK: Readonly<Record<string, ScheduleTemplateDto['dayOfWeek']>> = {
+  mon: 'Mon',
+  monday: 'Mon',
+  tue: 'Tue',
+  tuesday: 'Tue',
+  wed: 'Wed',
+  wednesday: 'Wed',
+  thu: 'Thu',
+  thursday: 'Thu',
+  fri: 'Fri',
+  friday: 'Fri',
+  sat: 'Sat',
+  saturday: 'Sat',
+  sun: 'Sun',
+  sunday: 'Sun',
+};
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -48,7 +72,11 @@ import { DEMO_API_PASSWORD, InMemoryApiStore } from '../../repositories/in-memor
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
 export class AdminController {
-  constructor(@Inject(InMemoryApiStore) private readonly store: InMemoryApiStore) {}
+  constructor(
+    @Inject(InMemoryApiStore) private readonly store: InMemoryApiStore,
+    @Inject(InMemoryStorageAdapter) private readonly storage: InMemoryStorageAdapter,
+    @Inject(DualSupabaseService) private readonly dualDb: DualSupabaseService,
+  ) {}
 
   @Get('users')
   listUsers(): { users: UserProfileDto[] } {
@@ -76,10 +104,12 @@ export class AdminController {
       sectionIds,
       sectionNames: sectionIds.map((id) => this.store.getSectionName(id)),
     };
-    this.store.users.push({
+    const userRec = {
       profile,
       passwordHash: hashPasswordArgon2id(DEMO_API_PASSWORD),
-    });
+    };
+    this.store.users.push(userRec);
+    this.store.persistence.persistUser(userRec);
     return profile;
   }
 
@@ -97,6 +127,7 @@ export class AdminController {
       record.profile.sectionIds = body.sectionIds;
       record.profile.sectionNames = body.sectionIds.map((s) => this.store.getSectionName(s));
     }
+    this.store.persistence.persistUser(record);
     return record.profile;
   }
 
@@ -130,7 +161,9 @@ export class AdminController {
         sectionIds: ['sec-periodicals'],
         sectionNames: [this.store.getSectionName('sec-periodicals')],
       };
-      this.store.users.push({ profile, passwordHash: pwHash });
+      const userRec = { profile, passwordHash: pwHash };
+      this.store.users.push(userRec);
+      this.store.persistence.persistUser(userRec);
       createdUsers.push(profile);
     }
 
@@ -153,7 +186,10 @@ export class AdminController {
       throw new VitsHttpException(400, 'VALIDATION_ERROR', 'name, startDate, and endDate are required.');
     }
     if (body.isActive) {
-      for (const sem of this.store.semesters) sem.isActive = false;
+      for (const sem of this.store.semesters) {
+        sem.isActive = false;
+        this.store.persistence.persistSemester(sem);
+      }
     }
     const created: SemesterDto = {
       id: `sem-${randomUUID().slice(0, 8)}`,
@@ -164,6 +200,7 @@ export class AdminController {
       publishedShiftsCount: 0,
     };
     this.store.semesters.unshift(created);
+    this.store.persistence.persistSemester(created);
     return created;
   }
 
@@ -171,7 +208,10 @@ export class AdminController {
   activateSemester(@Param('id') id: string): SemesterDto {
     const target = this.store.semesters.find((s) => s.id === id);
     if (!target) throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Semester not found.');
-    for (const sem of this.store.semesters) sem.isActive = sem.id === id;
+    for (const sem of this.store.semesters) {
+      sem.isActive = sem.id === id;
+      this.store.persistence.persistSemester(sem);
+    }
     return target;
   }
 
@@ -191,6 +231,7 @@ export class AdminController {
       ...(body.semesterMaxHours !== undefined ? { semesterMaxHours: Number(body.semesterMaxHours) } : {}),
       updatedAt: new Date().toISOString(),
     };
+    this.store.persistence.persistHourCap(this.store.hourCap);
     return this.store.hourCap;
   }
 
@@ -216,6 +257,7 @@ export class AdminController {
       active: true,
     };
     this.store.sections.push(section);
+    this.store.persistence.persistSection(section);
     return section;
   }
 
@@ -226,19 +268,29 @@ export class AdminController {
 
   @Post('schedule-templates')
   createScheduleTemplate(@Body() body: CreateScheduleTemplateDto): ScheduleTemplateDto {
+    const dayKey = String(body.dayOfWeek ?? '').trim().toLowerCase();
+    const normalizedDay = VALID_DAYS_OF_WEEK[dayKey];
+    if (!normalizedDay) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'dayOfWeek must be Mon, Tue, Wed, Thu, Fri, Sat, or Sun.',
+      );
+    }
     const sec = this.store.sections.find((s) => s.id === body.sectionId);
     const created: ScheduleTemplateDto = {
       id: `tpl-${randomUUID().slice(0, 8)}`,
       semesterId: body.semesterId || 'sem-2026-1',
       sectionId: body.sectionId,
       sectionName: sec?.name ?? this.store.getSectionName(body.sectionId),
-      dayOfWeek: body.dayOfWeek,
+      dayOfWeek: normalizedDay,
       startTime: body.startTime,
       endTime: body.endTime,
       slotsRequired: Number(body.slotsRequired) || 1,
       assignedStudentNames: [],
     };
     this.store.scheduleTemplates.push(created);
+    this.store.persistence.persistScheduleTemplate(created);
     return created;
   }
 
@@ -247,18 +299,86 @@ export class AdminController {
     const idx = this.store.scheduleTemplates.findIndex((t) => t.id === id);
     if (idx === -1) throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Schedule template not found.');
     this.store.scheduleTemplates.splice(idx, 1);
+    this.store.persistence.deleteScheduleTemplate(id);
     return { deleted: true };
   }
 
   @Post('schedule/publish')
   @HttpCode(200)
-  publishSchedule(@Body() body: { semesterId?: string }): PublishScheduleResultDto {
+  publishSchedule(
+    @Body() body: { semesterId?: string },
+    @CurrentUser() admin: UserProfileDto,
+  ): PublishScheduleResultDto {
     const semesterId = body?.semesterId || this.store.semesters.find((s) => s.isActive)?.id || 'sem-2026-1';
     const sem = this.store.semesters.find((s) => s.id === semesterId);
-    const generatedShiftsCount = this.store.scheduleTemplates.length * 4;
+    const activeStudents = this.store.users
+      .map((u) => u.profile)
+      .filter((u) => u.role === 'student' && u.active);
+
+    const baseDate = getLibraryDateString(
+      new Date(Date.now() + 2 * 86_400_000),
+      this.store.config.libraryTimezone,
+    );
+    let generatedShiftsCount = 0;
+
+    for (const tpl of this.store.scheduleTemplates.filter((t) => t.semesterId === semesterId)) {
+      const candidates = activeStudents.filter((u) => u.sectionIds.includes(tpl.sectionId));
+      const assignees = (candidates.length > 0 ? candidates : activeStudents).slice(
+        0,
+        Math.max(1, tpl.slotsRequired),
+      );
+      const sec = this.store.sections.find((s) => s.id === tpl.sectionId);
+
+      for (const student of assignees) {
+        const shift: ShiftDto = {
+          id: `shf-pub-${randomUUID().slice(0, 8)}`,
+          semesterId,
+          sectionId: tpl.sectionId,
+          sectionCode: sec?.code ?? 'LIB',
+          sectionName: tpl.sectionName,
+          location: sec?.location ?? 'Main Library',
+          userId: student.id,
+          userFullName: student.fullName,
+          oicName: sec?.oicName ?? 'Carlo Reyes',
+          shiftDate: baseDate,
+          startsAt: new Date(`${baseDate}T${tpl.startTime}:00+08:00`).toISOString(),
+          endsAt: new Date(`${baseDate}T${tpl.endTime}:00+08:00`).toISOString(),
+          durationMinutes: 240,
+          roleInShift: 'student',
+          status: 'scheduled',
+          attendance: { checkInAt: null, checkOutAt: null, verificationStatus: 'none' },
+          signedOffBy: null,
+          signedOffAt: null,
+          signoffRemarks: null,
+          version: 1,
+        };
+        this.store.shifts.push(shift);
+        this.store.persistence.persistShift(shift);
+        this.store.recordChange(
+          'shifts',
+          shift.id,
+          'upsert',
+          shift as unknown as Record<string, unknown>,
+          shift.version,
+          [shift.userId],
+          [shift.sectionId],
+        );
+        generatedShiftsCount += 1;
+      }
+    }
+
     if (sem) {
       sem.publishedShiftsCount += generatedShiftsCount;
+      this.store.persistence.persistSemester(sem);
     }
+    this.store.appendAudit(
+      admin,
+      'schedule.published',
+      'semester',
+      semesterId,
+      `Generated ${generatedShiftsCount} shifts.`,
+    );
+
     return {
       semesterId,
       generatedShiftsCount,
@@ -337,6 +457,7 @@ export class AdminController {
     rec.resolutionNotes = body.resolutionNotes?.trim() || 'Resolved by Admin.';
     rec.resolvedBy = admin.fullName;
     rec.resolvedAt = new Date().toISOString();
+    this.store.persistence.persistDiscrepancy(rec);
     const user = this.store.findUserById(rec.userId)?.profile;
     const shift = rec.shiftId ? this.store.shifts.find((s) => s.id === rec.shiftId) : undefined;
     const shiftUser = shift ? this.store.findUserById(shift.userId)?.profile : undefined;
@@ -357,8 +478,15 @@ export class AdminController {
   }
 
   @Get('reports/compliance')
-  getComplianceReport(): ComplianceReportDto {
-    const activeSem = this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
+  getComplianceReport(
+    @CurrentUser() admin: UserProfileDto,
+    @Query('semester') semesterId?: string,
+    @Query('format') format?: string,
+  ): ComplianceReportDto | ComplianceExportResponseDto {
+    const activeSem =
+      (semesterId ? this.store.semesters.find((s) => s.id === semesterId) : undefined) ??
+      this.store.semesters.find((s) => s.isActive) ??
+      this.store.semesters[0];
     const students = this.store.users.filter((u) => u.profile.role === 'student' && u.profile.active);
     let totalRenderedMinutes = 0;
     for (const s of students) {
@@ -397,7 +525,7 @@ export class AdminController {
       };
     });
 
-    return {
+    const report: ComplianceReportDto = {
       semesterId: activeSem?.id ?? 'sem-2026-1',
       semesterName: activeSem?.name ?? '1st Semester AY 2026–2027',
       generatedAt: new Date().toISOString(),
@@ -418,6 +546,88 @@ export class AdminController {
       },
       sections,
     };
+
+    const normalizedFormat = format?.trim().toLowerCase();
+    if (normalizedFormat === 'csv' || normalizedFormat === 'pdf') {
+      const fileName = `vits-compliance-${report.semesterId}.${normalizedFormat}`;
+      const mimeType = normalizedFormat === 'csv' ? 'text/csv' : 'application/pdf';
+      const buffer =
+        normalizedFormat === 'csv'
+          ? Buffer.from(generateComplianceCsv(report), 'utf8')
+          : generateCompliancePdf(report);
+
+      const stored = this.storage.putReportObject({ fileName, mimeType, buffer });
+      this.store.appendAudit(
+        admin,
+        `report.exported_${normalizedFormat}`,
+        'compliance_report',
+        stored.id,
+        `${fileName} (${stored.sizeBytes} bytes)`,
+      );
+
+      return {
+        fileName: stored.fileName,
+        mimeType,
+        sizeBytes: stored.sizeBytes,
+        storageId: stored.id,
+        downloadUrl: `/v1/admin/reports/exports/${stored.id}/download`,
+        contentBase64: buffer.toString('base64'),
+      };
+    }
+
+    return report;
+  }
+
+  @Get('reports/exports/:id/download')
+  downloadReportExport(@Param('id') id: string): ComplianceExportResponseDto {
+    const found = this.storage.getObject(id);
+    if (!found) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Export artifact not found.');
+    }
+    const mimeType = found.meta.mimeType === 'text/csv' ? 'text/csv' : 'application/pdf';
+    return {
+      fileName: found.meta.fileName,
+      mimeType,
+      sizeBytes: found.meta.sizeBytes,
+      storageId: found.meta.id,
+      downloadUrl: `/v1/admin/reports/exports/${found.meta.id}/download`,
+      contentBase64: found.buffer.toString('base64'),
+    };
+  }
+
+  @Get('database/health')
+  getDatabaseHealth(): Promise<DualDatabaseHealth> {
+    return this.dualDb.checkHealth();
+  }
+
+  @Post('database/failover')
+  @HttpCode(200)
+  async triggerDatabaseFailover(
+    @Body() body: { target?: 'primary' | 'backup' },
+    @CurrentUser() admin: UserProfileDto,
+  ): Promise<DualDatabaseHealth> {
+    const nextTarget =
+      body?.target ?? (this.dualDb.getActiveTarget() === 'primary' ? 'backup' : 'primary');
+    if (nextTarget !== 'primary' && nextTarget !== 'backup') {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'target must be "primary" or "backup".');
+    }
+    try {
+      this.dualDb.switchActiveDb(nextTarget);
+    } catch (err) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        err instanceof Error ? err.message : 'Unable to switch database target.',
+      );
+    }
+    this.store.appendAudit(
+      admin,
+      'database.failover',
+      'database',
+      nextTarget,
+      `Switched active database target to ${nextTarget}.`,
+    );
+    return this.dualDb.checkHealth();
   }
 }
 
@@ -426,7 +636,7 @@ export class AdminController {
 @Controller('requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AdminRequestDecisionController {
-  constructor(@Inject(InMemoryApiStore) private readonly store: InMemoryApiStore) {}
+  constructor(@Inject(RequestsService) private readonly requests: RequestsService) {}
 
   @Patch(':id/decision')
   @Roles('admin')
@@ -435,28 +645,6 @@ export class AdminRequestDecisionController {
     @Body() body: DecideRequestDto,
     @CurrentUser() admin: UserProfileDto,
   ): SwapRequestDto | LeaveRequestDto {
-    const now = new Date().toISOString();
-    const target =
-      this.store.swapRequests.find((r) => r.id === id) ??
-      this.store.leaveRequests.find((r) => r.id === id);
-    if (!target) {
-      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Request not found.');
-    }
-    const prev = target.status;
-    target.status = body.decision;
-    target.decidedBy = admin.fullName;
-    target.decidedAt = now;
-    target.decisionRemarks = body.remarks?.trim() || null;
-    target.version += 1;
-    target.events.push({
-      id: `ev-${randomUUID().slice(0, 8)}`,
-      actorName: admin.fullName,
-      actorRole: 'admin',
-      fromStatus: prev,
-      toStatus: body.decision,
-      remarks: target.decisionRemarks,
-      createdAt: now,
-    });
-    return target;
+    return this.requests.decideRequest(id, body, admin);
   }
 }

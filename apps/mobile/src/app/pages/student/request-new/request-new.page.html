@@ -18,14 +18,36 @@
       }
     </ion-select>
 
+    @if (kind === 'Swap') {
+      <ion-select label="Swap with student" label-placement="floating" fill="outline" placeholder="Select colleague" [(ngModel)]="targetUserId">
+        @for (c of colleagueOptions(); track c.id) {
+          <ion-select-option [value]="c.id">{{ c.name }}</ion-select-option>
+        }
+      </ion-select>
+    } @else {
+      <ion-select label="Leave Type" label-placement="floating" fill="outline" [(ngModel)]="leaveType">
+        <ion-select-option value="academic">Academic</ion-select-option>
+        <ion-select-option value="sick">Sick</ion-select-option>
+        <ion-select-option value="emergency">Emergency</ion-select-option>
+        <ion-select-option value="official">Official</ion-select-option>
+      </ion-select>
+    }
+
     <ion-textarea label="Reason" label-placement="floating" fill="outline" [autoGrow]="true" [(ngModel)]="reason"></ion-textarea>
 
-    <input #file type="file" hidden (change)="onFile($event)" />
-    <ion-button fill="outline" (click)="file.click()">
-      <ion-icon slot="start" name="attach-outline"></ion-icon>
-      {{ fileName || 'Attach a file (optional)' }}
-    </ion-button>
+    @if (kind === 'Leave') {
+      <input #file type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden (change)="onFile($event)" />
+      <ion-button fill="outline" (click)="file.click()">
+        <ion-icon slot="start" name="attach-outline"></ion-icon>
+        {{ fileName || 'Attach supporting file (PDF/Image, max 5 MB)' }}
+      </ion-button>
+      @if (attachmentError()) {
+        <div class="vits-banner bad" role="alert">{{ attachmentError() }}</div>
+      }
+    }
 
-    <ion-button expand="block" [disabled]="!selectedShift || !reason.trim()" (click)="submit()">Submit request</ion-button>
+    <ion-button expand="block" [disabled]="!selectedShift || !reason.trim()" (click)="submit()">
+      Submit request
+    </ion-button>
   </div>
 </ion-content>

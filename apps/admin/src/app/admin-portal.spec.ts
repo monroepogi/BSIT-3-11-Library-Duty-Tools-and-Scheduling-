@@ -9,6 +9,7 @@ import { environment } from '../environments/environment';
 import { AdminApiService, parseUsersCsv } from './core/admin-api.service';
 import { adminAuthGuard, adminRoleGuard } from './core/admin-auth.guards';
 import { AdminAuthService } from './core/admin-auth.service';
+import { AnalyticsPage } from './features/analytics/analytics.page';
 import { DashboardPage } from './features/dashboard/dashboard.page';
 import { UsersPage } from './features/users/users.page';
 
@@ -181,5 +182,103 @@ describe('Key Admin Components', () => {
     usersFixture.detectChanges();
     expect(usersFixture.nativeElement.textContent).toContain('User Management');
     expect(usersFixture.nativeElement.textContent).toContain('Elena Cruz');
+
+    const api = TestBed.inject(AdminApiService);
+    const pdfPromise = api.exportComplianceReport('pdf', 'sem-2026-1');
+    const pdfReq = httpMock.expectOne(
+      `${environment.apiBaseUrl}/v1/admin/reports/compliance?format=pdf&semester=sem-2026-1`,
+    );
+    pdfReq.flush({
+      fileName: 'vits-compliance-sem-2026-1.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 512,
+      storageId: 'exp-123',
+      downloadUrl: '/v1/admin/reports/exports/exp-123/download',
+      contentBase64: btoa('%PDF-1.4\n%%EOF'),
+    });
+    const pdfRes = await pdfPromise;
+    expect(pdfRes.mimeType).toBe('application/pdf');
+    expect(pdfRes.fileName).toContain('sem-2026-1.pdf');
+  });
+
+  it('renders OLAP Analytics freshness badge and warehouse metrics from mocked DTOs', async () => {
+    const httpMock = configureAdminTestingModule();
+    const fixture = TestBed.createComponent(AnalyticsPage);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/semesters`).flush({ semesters: [] });
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/analytics/freshness`).flush({
+      configured: true,
+      warehouseTarget: 'backup',
+      lastRunId: 'run-olap-1',
+      lastRunStatus: 'success',
+      lastRunFinishedAt: '2026-11-29T10:00:00.000Z',
+      ageHours: 0.5,
+      isStale: false,
+      latestError: null,
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/analytics/compliance`).flush({
+      configured: true,
+      semesterId: 'sem-2026-1',
+      students: [
+        {
+          semesterId: 'sem-2026-1',
+          semesterName: '1st Sem AY 2026–2027',
+          userId: 'usr-student-maria',
+          universityId: '2024-10482',
+          fullName: 'Maria Santos',
+          department: 'BS Library & Information Science',
+          requiredHours: 90,
+          renderedHours: 4,
+          completionPct: 4.4,
+          totalShifts: 3,
+          missedShifts: 0,
+          signedOffShifts: 1,
+        },
+      ],
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/analytics/sections?grain=day`).flush({
+      configured: true,
+      grain: 'day',
+      rows: [
+        {
+          period: '2026-11-29',
+          sectionId: 'sec-periodicals',
+          sectionName: 'Periodicals & Serials',
+          totalShifts: 3,
+          renderedHours: 4,
+          verifiedShifts: 1,
+          flaggedShifts: 0,
+          missedShifts: 0,
+          openDiscrepancies: 0,
+          totalDiscrepancies: 0,
+        },
+      ],
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/analytics/requests-funnel`).flush({
+      configured: true,
+      semesterId: null,
+      rows: [],
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/analytics/visitor-traffic`).flush({
+      configured: true,
+      rows: [],
+    });
+    httpMock.expectOne(`${environment.apiBaseUrl}/v1/admin/analytics/attendance-integrity`).flush({
+      configured: true,
+      rows: [],
+    });
+
+    await new Promise((r) => setTimeout(r, 0));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('OLAP Warehouse Analytics');
+    expect(text).toContain('Fresh');
+    expect(text).toContain('Maria Santos');
+    expect(text).toContain('Periodicals & Serials');
   });
 });

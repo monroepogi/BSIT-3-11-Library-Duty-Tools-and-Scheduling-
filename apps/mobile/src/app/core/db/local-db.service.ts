@@ -2,12 +2,17 @@ import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import type {
+  BaggageRecordDto,
   HoursSummaryDto,
+  LeaveRequestDto,
   OutboxEntry,
+  PaperLoanDto,
   ShiftDto,
+  SwapRequestDto,
   TaskDto,
   TrustPublicKeyDto,
   UserProfileDto,
+  VisitorLogDto,
 } from '@vits/shared-types';
 
 export interface SyncStateRecord {
@@ -21,6 +26,11 @@ export interface LocalDbSnapshot {
   cachedProfile: UserProfileDto | null;
   cachedShifts: ShiftDto[];
   cachedTasks: TaskDto[];
+  cachedSwapRequests: SwapRequestDto[];
+  cachedLeaveRequests: LeaveRequestDto[];
+  cachedVisitors: VisitorLogDto[];
+  cachedBaggage: BaggageRecordDto[];
+  cachedPaperLoans: PaperLoanDto[];
   cachedHoursSummary: HoursSummaryDto | null;
   trustKeys: TrustPublicKeyDto[];
   syncState: SyncStateRecord;
@@ -72,10 +82,15 @@ export const LOCAL_DB_DRIVER = new InjectionToken<LocalDbStorageDriver>('VITS_LO
 
 function createEmptySnapshot(): LocalDbSnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     cachedProfile: null,
     cachedShifts: [],
     cachedTasks: [],
+    cachedSwapRequests: [],
+    cachedLeaveRequests: [],
+    cachedVisitors: [],
+    cachedBaggage: [],
+    cachedPaperLoans: [],
     cachedHoursSummary: null,
     trustKeys: [],
     syncState: {
@@ -93,10 +108,15 @@ function migrateSnapshot(raw: LocalDbSnapshot | null): LocalDbSnapshot {
   return {
     ...base,
     ...raw,
-    schemaVersion: 1,
+    schemaVersion: 2,
     syncState: { ...base.syncState, ...(raw.syncState ?? {}) },
     cachedShifts: Array.isArray(raw.cachedShifts) ? raw.cachedShifts : [],
     cachedTasks: Array.isArray(raw.cachedTasks) ? raw.cachedTasks : [],
+    cachedSwapRequests: Array.isArray(raw.cachedSwapRequests) ? raw.cachedSwapRequests : [],
+    cachedLeaveRequests: Array.isArray(raw.cachedLeaveRequests) ? raw.cachedLeaveRequests : [],
+    cachedVisitors: Array.isArray(raw.cachedVisitors) ? raw.cachedVisitors : [],
+    cachedBaggage: Array.isArray(raw.cachedBaggage) ? raw.cachedBaggage : [],
+    cachedPaperLoans: Array.isArray(raw.cachedPaperLoans) ? raw.cachedPaperLoans : [],
     trustKeys: Array.isArray(raw.trustKeys) ? raw.trustKeys : [],
     outbox: Array.isArray(raw.outbox) ? raw.outbox : [],
   };

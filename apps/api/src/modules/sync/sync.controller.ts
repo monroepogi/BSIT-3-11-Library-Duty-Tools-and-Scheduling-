@@ -14,7 +14,18 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { verifyOicAttendanceReceipt } from '@vits/shared-crypto';
 import {
   getLibraryDateString,
+  type CancelRequestDto,
+  type CheckoutVisitorDto,
+  type CreateBaggageDto,
+  type CreateLeaveRequestDto,
+  type CreatePaperLoanDto,
+  type CreateSwapRequestDto,
+  type CreateVisitorLogDto,
+  type EndorseRequestDto,
   type OicAttendanceReceiptDto,
+  type ReturnBaggageDto,
+  type ReturnPaperLoanDto,
+  type SoftDeleteEntryDto,
   type SyncOpResultDto,
   type SyncOpType,
   type SyncPullResponseDto,
@@ -26,8 +37,11 @@ import {
 } from '@vits/shared-types';
 import { IsArray, IsNumber, IsObject, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
+import { VitsHttpException } from '../../common/api-error';
 import { CurrentUser, JwtAuthGuard } from '../../common/auth.guards';
 import { InMemoryApiStore } from '../../repositories/in-memory.store';
+import { RequestsService } from '../requests/requests.controller';
+import { VisitorsService } from '../visitors/visitors.controller';
 
 export class PushOpInputDto implements SyncPushOpDto {
   @IsString()
@@ -78,7 +92,11 @@ const MAX_CLOCK_DRIFT_MS = 5 * 60_000;
 
 @Injectable()
 export class SyncEngineService {
-  constructor(@Inject(InMemoryApiStore) private readonly store: InMemoryApiStore) {}
+  constructor(
+    @Inject(InMemoryApiStore) private readonly store: InMemoryApiStore,
+    @Inject(RequestsService) private readonly requests: RequestsService,
+    @Inject(VisitorsService) private readonly visitors: VisitorsService,
+  ) {}
 
   push(dto: SyncPushBodyDto, user: UserProfileDto): SyncPushResponseDto {
     const serverNowMs = Date.now();
@@ -98,7 +116,7 @@ export class SyncEngineService {
       results.push(outcome);
     }
 
-    this.store.syncBatches.unshift({
+    const batchRecord = {
       id: dto.batchId,
       deviceId: dto.deviceId,
       userId: user.id,
@@ -112,7 +130,9 @@ export class SyncEngineService {
         status: results[idx]?.status ?? 'rejected',
         reason: results[idx]?.reason ?? null,
       })),
-    });
+    };
+    this.store.syncBatches.unshift(batchRecord);
+    this.store.persistence.persistSyncBatch(batchRecord);
 
     return {
       batchId: dto.batchId,
@@ -180,6 +200,7 @@ export class SyncEngineService {
         version: 1,
       };
       this.store.tasks.unshift(task);
+      this.store.persistence.persistTask(task);
       this.store.recordChange(
         'tasks',
         task.id,
@@ -209,6 +230,7 @@ export class SyncEngineService {
       task.status = p.status;
       task.completedAt = p.status === 'done' || p.status === 'verified' ? new Date(serverNowMs).toISOString() : null;
       task.version += 1;
+      this.store.persistence.persistTask(task);
       this.store.recordChange(
         'tasks',
         task.id,
@@ -247,6 +269,7 @@ export class SyncEngineService {
       shift.signedOffAt = new Date(serverNowMs).toISOString();
       shift.signoffRemarks = (op.payload['remarks'] as string | undefined) ?? null;
       shift.version += 1;
+      this.store.persistence.persistShift(shift);
       this.store.recordChange(
         'shifts',
         shift.id,
@@ -259,7 +282,133 @@ export class SyncEngineService {
       return { opId: op.opId, status: 'applied' };
     }
 
-    return { opId: op.opId, status: 'rejected', code: 'VALIDATION_ERROR', reason: `Unsupported op type ${op.type}` };
+    try {
+      return this.applyPhase6Op(op, user);
+    } catch (err) {
+      if (err instanceof VitsHttpException) {
+        return { opId: op.opId, status: 'rejected', code: err.vitsCode, reason: err.message };
+      }
+      throw err;
+    }
+  }
+
+  private applyPhase6Op(op: PushOpInputDto, user: UserProfileDto): SyncOpResultDto {
+    switch (op.type) {
+      case 'swap_request.submit':
+        this.requests.createSwapRequest(
+          { ...(op.payload as unknown as CreateSwapRequestDto), id: op.entityId },
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'leave_request.submit':
+        this.requests.createLeaveRequest(
+          { ...(op.payload as unknown as CreateLeaveRequestDto), id: op.entityId },
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'request.cancel':
+        this.requests.cancelRequest(op.entityId, op.payload as unknown as CancelRequestDto, user);
+        return { opId: op.opId, status: 'applied' };
+
+      case 'request.endorse':
+        this.requests.endorseRequest(op.entityId, op.payload as unknown as EndorseRequestDto, user);
+        return { opId: op.opId, status: 'applied' };
+
+      case 'visitor.checkin':
+        this.visitors.createVisitor(
+          { ...(op.payload as unknown as CreateVisitorLogDto), id: op.entityId },
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'visitor.checkout':
+        this.visitors.checkoutVisitor(op.entityId, op.payload as unknown as CheckoutVisitorDto, user);
+        return { opId: op.opId, status: 'applied' };
+
+      case 'visitor.update':
+        this.visitors.updateVisitor(
+          op.entityId,
+          op.payload as Partial<CreateVisitorLogDto>,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'visitor.remove':
+        this.visitors.softDeleteVisitor(
+          op.entityId,
+          op.payload as unknown as SoftDeleteEntryDto,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'baggage.deposit':
+        this.visitors.createBaggage(
+          { ...(op.payload as unknown as CreateBaggageDto), id: op.entityId },
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'baggage.return':
+        this.visitors.returnBaggage(op.entityId, op.payload as unknown as ReturnBaggageDto, user);
+        return { opId: op.opId, status: 'applied' };
+
+      case 'baggage.update':
+        this.visitors.updateBaggage(
+          op.entityId,
+          op.payload as Partial<CreateBaggageDto>,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'baggage.remove':
+        this.visitors.softDeleteBaggage(
+          op.entityId,
+          op.payload as unknown as SoftDeleteEntryDto,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'paper_loan.borrow':
+        this.visitors.createPaperLoan(
+          { ...(op.payload as unknown as CreatePaperLoanDto), id: op.entityId },
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'paper_loan.return':
+        this.visitors.returnPaperLoan(
+          op.entityId,
+          op.payload as unknown as ReturnPaperLoanDto,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'paper_loan.update':
+        this.visitors.updatePaperLoan(
+          op.entityId,
+          op.payload as Partial<CreatePaperLoanDto>,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      case 'paper_loan.remove':
+        this.visitors.softDeletePaperLoan(
+          op.entityId,
+          op.payload as unknown as SoftDeleteEntryDto,
+          user,
+        );
+        return { opId: op.opId, status: 'applied' };
+
+      default:
+        return {
+          opId: op.opId,
+          status: 'rejected',
+          code: 'VALIDATION_ERROR',
+          reason: `Unsupported op type ${op.type}`,
+        };
+    }
   }
 
   private applyAttendanceScan(
@@ -290,15 +439,19 @@ export class SyncEngineService {
     // 1. Cryptographic dual-signature verification
     const verifyRes = verifyOicAttendanceReceipt(receipt, this.store.trustKeys, receipt.oicTs || serverNowMs, 120_000);
     if (!verifyRes.valid) {
-      this.store.discrepancies.unshift({
+      const disc = {
         id: `dsc-${randomUUID()}`,
-        type: verifyRes.code === 'SELF_ACTION_FORBIDDEN' ? 'self_action' : 'invalid_signature',
-        severity: 'high',
+        type: (verifyRes.code === 'SELF_ACTION_FORBIDDEN' ? 'self_action' : 'invalid_signature') as
+          | 'self_action'
+          | 'invalid_signature',
+        severity: 'high' as const,
         userId: receipt.studentQr?.cert?.studentId ?? caller.id,
         shiftId: receipt.oicCert?.shiftId ?? null,
         summary: verifyRes.reason ?? 'Attendance QR signature verification failed.',
         occurredAt: new Date(serverNowMs).toISOString(),
-      });
+      };
+      this.store.discrepancies.unshift(disc);
+      this.store.persistence.persistDiscrepancy(disc);
       return {
         opId: op.opId,
         status: 'rejected',
@@ -325,15 +478,17 @@ export class SyncEngineService {
       op.createdMonoMs < prevTrack.lastMonoMs;
 
     if (wallDriftMs > MAX_CLOCK_DRIFT_MS || monoNegative) {
-      this.store.discrepancies.unshift({
+      const disc = {
         id: `dsc-${randomUUID()}`,
-        type: 'clock_drift',
-        severity: 'high',
+        type: 'clock_drift' as const,
+        severity: 'high' as const,
         userId: studentId,
         shiftId: receipt.oicCert.shiftId,
         summary: `Device clock anomaly on scan (${Math.round(wallDriftMs / 60_000)}m drift, monoNegative=${monoNegative}).`,
         occurredAt: new Date(serverNowMs).toISOString(),
-      });
+      };
+      this.store.discrepancies.unshift(disc);
+      this.store.persistence.persistDiscrepancy(disc);
     }
     this.store.monoTracker.set(batch.deviceId, {
       bootId: op.bootId,
@@ -350,15 +505,17 @@ export class SyncEngineService {
       );
 
     if (!shift) {
-      this.store.discrepancies.unshift({
+      const disc = {
         id: `dsc-${randomUUID()}`,
-        type: 'unrostered_scan',
-        severity: 'medium',
+        type: 'unrostered_scan' as const,
+        severity: 'medium' as const,
         userId: studentId,
         shiftId: null,
         summary: `Student ${receipt.studentQr.cert.studentName} scanned in section ${receipt.oicCert.sectionName} with no rostered shift on ${scanDate}.`,
         occurredAt: new Date(serverNowMs).toISOString(),
-      });
+      };
+      this.store.discrepancies.unshift(disc);
+      this.store.persistence.persistDiscrepancy(disc);
       return {
         opId: op.opId,
         status: 'rejected',
@@ -368,7 +525,7 @@ export class SyncEngineService {
     }
 
     const eventIso = new Date(claimWallMs).toISOString();
-    this.store.attendance.push({
+    const attRecord = {
       id: `att-${randomUUID()}`,
       studentId,
       oicId: receipt.oicCert.oicId,
@@ -378,7 +535,9 @@ export class SyncEngineService {
       action: receipt.action,
       oicTs: eventIso,
       serverReceivedAt: new Date(serverNowMs).toISOString(),
-    });
+    };
+    this.store.attendance.push(attRecord);
+    this.store.persistence.persistAttendance(attRecord);
 
     const prevAtt = shift.attendance ?? {
       checkInAt: null,
@@ -402,6 +561,7 @@ export class SyncEngineService {
       };
     }
     shift.version += 1;
+    this.store.persistence.persistShift(shift);
 
     this.store.recordChange(
       'shifts',

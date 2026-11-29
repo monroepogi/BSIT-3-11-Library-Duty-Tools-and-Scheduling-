@@ -2,7 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '@vits/shared-network';
 import type {
+  AnalyticsTimeGrain,
   BulkCsvImportResultDto,
+  ComplianceExportResponseDto,
   ComplianceReportDto,
   CreateScheduleTemplateDto,
   CreateSectionDto,
@@ -22,6 +24,12 @@ import type {
   SyncBatchDto,
   UpdateUserDto,
   UserProfileDto,
+  WarehouseAttendanceIntegrityResponseDto,
+  WarehouseComplianceResponseDto,
+  WarehouseFreshnessDto,
+  WarehouseRequestFunnelResponseDto,
+  WarehouseSectionsResponseDto,
+  WarehouseVisitorTrafficResponseDto,
 } from '@vits/shared-types';
 
 const VALID_ROLES = new Set(['student', 'oic', 'admin']);
@@ -76,6 +84,21 @@ export class AdminApiService {
   getComplianceReport(): Promise<ComplianceReportDto> {
     return firstValueFrom(
       this.api.get<ComplianceReportDto>('/admin/reports/compliance', { endpointGroup: 'audit' }),
+    );
+  }
+
+  exportComplianceReport(
+    format: 'csv' | 'pdf',
+    semesterId?: string,
+  ): Promise<ComplianceExportResponseDto> {
+    return firstValueFrom(
+      this.api.get<ComplianceExportResponseDto>('/admin/reports/compliance', {
+        endpointGroup: 'audit',
+        params: {
+          format,
+          ...(semesterId ? { semester: semesterId } : {}),
+        },
+      }),
     );
   }
 
@@ -236,6 +259,74 @@ export class AdminApiService {
         `/admin/discrepancies/${id}/resolve`,
         dto,
         { endpointGroup: 'audit' },
+      ),
+    );
+  }
+
+  getAnalyticsFreshness(): Promise<WarehouseFreshnessDto> {
+    return firstValueFrom(
+      this.api.get<WarehouseFreshnessDto>('/admin/analytics/freshness', { endpointGroup: 'audit' }),
+    );
+  }
+
+  getAnalyticsCompliance(semesterId?: string): Promise<WarehouseComplianceResponseDto> {
+    return firstValueFrom(
+      this.api.get<WarehouseComplianceResponseDto>('/admin/analytics/compliance', {
+        endpointGroup: 'audit',
+        params: semesterId ? { semester: semesterId } : undefined,
+      }),
+    );
+  }
+
+  getAnalyticsSections(opts?: {
+    from?: string;
+    to?: string;
+    grain?: AnalyticsTimeGrain;
+  }): Promise<WarehouseSectionsResponseDto> {
+    const params: Record<string, string> = {};
+    if (opts?.from) params['from'] = opts.from;
+    if (opts?.to) params['to'] = opts.to;
+    if (opts?.grain) params['grain'] = opts.grain;
+    return firstValueFrom(
+      this.api.get<WarehouseSectionsResponseDto>('/admin/analytics/sections', {
+        endpointGroup: 'audit',
+        params: Object.keys(params).length > 0 ? params : undefined,
+      }),
+    );
+  }
+
+  getAnalyticsRequestFunnel(semesterId?: string): Promise<WarehouseRequestFunnelResponseDto> {
+    return firstValueFrom(
+      this.api.get<WarehouseRequestFunnelResponseDto>('/admin/analytics/requests-funnel', {
+        endpointGroup: 'audit',
+        params: semesterId ? { semester: semesterId } : undefined,
+      }),
+    );
+  }
+
+  getAnalyticsVisitorTraffic(sectionId?: string): Promise<WarehouseVisitorTrafficResponseDto> {
+    return firstValueFrom(
+      this.api.get<WarehouseVisitorTrafficResponseDto>('/admin/analytics/visitor-traffic', {
+        endpointGroup: 'audit',
+        params: sectionId ? { sectionId } : undefined,
+      }),
+    );
+  }
+
+  getAnalyticsAttendanceIntegrity(opts?: {
+    from?: string;
+    to?: string;
+  }): Promise<WarehouseAttendanceIntegrityResponseDto> {
+    const params: Record<string, string> = {};
+    if (opts?.from) params['from'] = opts.from;
+    if (opts?.to) params['to'] = opts.to;
+    return firstValueFrom(
+      this.api.get<WarehouseAttendanceIntegrityResponseDto>(
+        '/admin/analytics/attendance-integrity',
+        {
+          endpointGroup: 'audit',
+          params: Object.keys(params).length > 0 ? params : undefined,
+        },
       ),
     );
   }

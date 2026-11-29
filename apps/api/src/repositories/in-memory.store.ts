@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import {
   getLibraryDateString,
+  type AuditLogEntryDto,
+  type BaggageRecordDto,
   type DiscrepancyType,
   type DutyCertificateDto,
   type HourCapDto,
   type HoursSummaryDto,
   type LeaveRequestDto,
+  type PaperLoanDto,
   type ScheduleTemplateDto,
   type SectionDto,
   type SemesterDto,
@@ -17,6 +20,7 @@ import {
   type TrustPublicKeyDto,
   type UserProfileDto,
   type UserRole,
+  type VisitorLogDto,
 } from '@vits/shared-types';
 import { loadApiConfig, type ApiConfig } from '../common/config';
 import { hashPasswordArgon2id } from '../common/password.util';
@@ -82,11 +86,60 @@ export interface ChangeLedgerEntry extends SyncPullChangeDto {
   targetSectionIds: string[] | null;
 }
 
+export interface StorePersistenceHooks {
+  persistUser(u: StoredUserRecord): void;
+  persistSession(s: StoredSessionRecord): void;
+  revokeSessionFamily(familyId: string): void;
+  persistTrustKey(k: TrustPublicKeyDto): void;
+  persistSemester(s: SemesterDto): void;
+  persistSection(s: SectionDto): void;
+  persistHourCap(hc: HourCapDto): void;
+  persistScheduleTemplate(t: ScheduleTemplateDto): void;
+  deleteScheduleTemplate(id: string): void;
+  persistShift(s: ShiftDto): void;
+  persistAttendance(a: AttendanceRecord): void;
+  persistTask(t: TaskDto): void;
+  persistSwapRequest(r: SwapRequestDto): void;
+  persistLeaveRequest(r: LeaveRequestDto): void;
+  persistVisitor(v: VisitorLogDto): void;
+  persistBaggage(b: BaggageRecordDto): void;
+  persistPaperLoan(p: PaperLoanDto): void;
+  persistSyncBatch(b: SyncBatchRecord): void;
+  persistDiscrepancy(d: DiscrepancyRecord): void;
+  persistAudit(a: AuditLogEntryDto): void;
+  persistChange(c: ChangeLedgerEntry): void;
+}
+
+const NOOP_PERSISTENCE: StorePersistenceHooks = {
+  persistUser: () => undefined,
+  persistSession: () => undefined,
+  revokeSessionFamily: () => undefined,
+  persistTrustKey: () => undefined,
+  persistSemester: () => undefined,
+  persistSection: () => undefined,
+  persistHourCap: () => undefined,
+  persistScheduleTemplate: () => undefined,
+  deleteScheduleTemplate: () => undefined,
+  persistShift: () => undefined,
+  persistAttendance: () => undefined,
+  persistTask: () => undefined,
+  persistSwapRequest: () => undefined,
+  persistLeaveRequest: () => undefined,
+  persistVisitor: () => undefined,
+  persistBaggage: () => undefined,
+  persistPaperLoan: () => undefined,
+  persistSyncBatch: () => undefined,
+  persistDiscrepancy: () => undefined,
+  persistAudit: () => undefined,
+  persistChange: () => undefined,
+};
+
 export const DEMO_API_PASSWORD = 'VitsDemo123!';
 
 @Injectable()
 export class InMemoryApiStore {
   readonly config: ApiConfig = loadApiConfig();
+  persistence: StorePersistenceHooks = NOOP_PERSISTENCE;
 
   readonly users: StoredUserRecord[] = [];
   readonly sessions = new Map<string, StoredSessionRecord>();
@@ -113,6 +166,11 @@ export class InMemoryApiStore {
   };
   readonly swapRequests: SwapRequestDto[] = [];
   readonly leaveRequests: LeaveRequestDto[] = [];
+  readonly visitors: VisitorLogDto[] = [];
+  readonly baggage: BaggageRecordDto[] = [];
+  readonly paperLoans: PaperLoanDto[] = [];
+  readonly auditLog: AuditLogEntryDto[] = [];
+  readonly pushTokens = new Map<string, Set<string>>();
 
   private changeSeq = 0;
   private readonly changeLedger: ChangeLedgerEntry[] = [];
@@ -532,6 +590,131 @@ export class InMemoryApiStore {
       events: [],
       version: 1,
     });
+
+    this.visitors.push({
+      id: 'vis-seed-1',
+      sectionId: 'sec-periodicals',
+      sectionName: 'Periodicals & Serials',
+      recordedByUserId: maria.id,
+      recordedByName: maria.fullName,
+      visitorName: 'Andrea Mendoza',
+      visitorIdNumber: '2024-30115',
+      affiliation: 'university_student',
+      collegeOrOrg: 'College of Science',
+      purpose: 'Periodicals thesis reference',
+      logDate: today,
+      checkedInAt: iso(today, '09:15'),
+      checkedOutAt: null,
+      notes: null,
+      deletedAt: null,
+      deletedByUserId: null,
+      deletedByName: null,
+      deleteReason: null,
+      version: 1,
+    });
+
+    this.baggage.push({
+      id: 'bag-seed-1',
+      sectionId: 'sec-periodicals',
+      sectionName: 'Periodicals & Serials',
+      visitorLogId: 'vis-seed-1',
+      ownerName: 'Gabriel Lim',
+      ownerIdNumber: '2025-11042',
+      lockerOrClaimTag: 'Locker B-14',
+      itemDescription: 'Navy backpack',
+      status: 'deposited',
+      logDate: today,
+      depositedAt: iso(today, '09:30'),
+      receivedByName: maria.fullName,
+      returnedAt: null,
+      notes: null,
+      deletedAt: null,
+      deletedByUserId: null,
+      deletedByName: null,
+      deleteReason: null,
+      version: 1,
+    });
+
+    this.paperLoans.push({
+      id: 'pap-seed-1',
+      sectionId: 'sec-reserve',
+      sectionName: 'Reserve & Thesis Section',
+      paperCode: 'TH-2025-088',
+      paperTitle: 'Automated Campus Energy Telemetry Using LoRaWAN',
+      paperAuthors: 'R. Tan, M. Velasco',
+      paperType: 'thesis',
+      borrowerName: 'camille.dy',
+      borrowerIdNumber: '2023-44210',
+      borrowerDepartment: 'BS ECE',
+      collateralIdType: 'University ID',
+      status: 'borrowed',
+      logDate: today,
+      borrowedAt: iso(today, '10:05'),
+      issuedByName: maria.fullName,
+      returnedAt: null,
+      returnConditionNotes: null,
+      deletedAt: null,
+      deletedByUserId: null,
+      deletedByName: null,
+      deleteReason: null,
+      version: 1,
+    });
+
+    for (const req of this.swapRequests) {
+      this.recordChange(
+        'swap_requests',
+        req.id,
+        'upsert',
+        req as unknown as Record<string, unknown>,
+        req.version,
+        [req.requesterUserId, req.targetUserId],
+        [req.sectionId],
+      );
+    }
+    for (const req of this.leaveRequests) {
+      this.recordChange(
+        'leave_requests',
+        req.id,
+        'upsert',
+        req as unknown as Record<string, unknown>,
+        req.version,
+        [req.requesterUserId],
+        [req.sectionId],
+      );
+    }
+    for (const v of this.visitors) {
+      this.recordChange(
+        'visitors',
+        v.id,
+        'upsert',
+        v as unknown as Record<string, unknown>,
+        v.version,
+        [v.recordedByUserId],
+        [v.sectionId],
+      );
+    }
+    for (const b of this.baggage) {
+      this.recordChange(
+        'baggage',
+        b.id,
+        'upsert',
+        b as unknown as Record<string, unknown>,
+        b.version,
+        null,
+        [b.sectionId],
+      );
+    }
+    for (const p of this.paperLoans) {
+      this.recordChange(
+        'paper_loans',
+        p.id,
+        'upsert',
+        p as unknown as Record<string, unknown>,
+        p.version,
+        null,
+        [p.sectionId],
+      );
+    }
   }
 
   findUserByEmail(email: string): StoredUserRecord | undefined {
@@ -560,6 +743,16 @@ export class InMemoryApiStore {
         sess.revoked = true;
       }
     }
+    this.persistence.revokeSessionFamily(familyId);
+  }
+
+  setPersistence(hooks: StorePersistenceHooks): void {
+    this.persistence = hooks;
+  }
+
+  replaceChangeLedgerFromDb(entries: ChangeLedgerEntry[]): void {
+    this.changeLedger.splice(0, this.changeLedger.length, ...entries);
+    this.changeSeq = entries.reduce((max, e) => Math.max(max, e.changeSeq), 0);
   }
 
   recordChange(
@@ -572,7 +765,7 @@ export class InMemoryApiStore {
     targetSectionIds: string[] | null,
   ): number {
     this.changeSeq += 1;
-    this.changeLedger.push({
+    const entry: ChangeLedgerEntry = {
       changeSeq: this.changeSeq,
       table,
       id,
@@ -581,7 +774,9 @@ export class InMemoryApiStore {
       version,
       targetUserIds,
       targetSectionIds,
-    });
+    };
+    this.changeLedger.push(entry);
+    this.persistence.persistChange(entry);
     return this.changeSeq;
   }
 
@@ -600,7 +795,18 @@ export class InMemoryApiStore {
         return inSection || ownUser;
       }
       // student
-      return entry.targetUserIds?.includes(user.id) ?? false;
+      const ownUser = entry.targetUserIds?.includes(user.id) ?? false;
+      if (ownUser) return true;
+      if (
+        entry.table === 'visitors' ||
+        entry.table === 'baggage' ||
+        entry.table === 'paper_loans'
+      ) {
+        const inSection =
+          entry.targetSectionIds?.some((sec) => user.sectionIds.includes(sec)) ?? false;
+        return inSection && !entry.data['deletedAt'];
+      }
+      return false;
     });
 
     const page = eligible.slice(0, limit);
@@ -611,6 +817,27 @@ export class InMemoryApiStore {
       ({ targetUserIds: _u, targetSectionIds: _s, ...dto }) => dto,
     );
     return { changes, nextCursor, hasMore };
+  }
+
+  appendAudit(
+    actor: UserProfileDto,
+    action: string,
+    entityType: string,
+    entityId: string,
+    details: string,
+  ): void {
+    const entry: AuditLogEntryDto = {
+      id: `aud-${Date.now()}-${this.auditLog.length + 1}`,
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      action,
+      entityType,
+      entityId,
+      details,
+      createdAt: new Date().toISOString(),
+    };
+    this.auditLog.unshift(entry);
+    this.persistence.persistAudit(entry);
   }
 
   hasDuplicateQrNonce(studentId: string, qrNonce: string): boolean {

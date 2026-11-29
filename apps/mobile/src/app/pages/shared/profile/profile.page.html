@@ -36,12 +36,11 @@
 
     <div class="vits-card vits-stack">
       <div class="vits-row">
-        <strong>Sync &amp; Dev Network Toggle</strong>
+        <strong>Sync Status</strong>
         <span class="vits-chip" [class.ok]="!auth.isOffline()" [class.warn]="auth.isOffline()">
           {{ auth.isOffline() ? 'Offline' : 'Online' }}
         </span>
       </div>
-      <ion-toggle [checked]="chaos.forcedOffline()" (ionChange)="toggleOffline($event)">Simulate offline (Phase 6 teardown)</ion-toggle>
       <div class="vits-muted">Pending outbox ops: {{ sync.pendingCount() }}</div>
       @if (sync.failedOps().length > 0) {
         <div class="vits-banner bad">{{ sync.failedOps()[0].label }}: {{ sync.failedOps()[0].lastError }}</div>

@@ -1,0 +1,50 @@
+name: Nightly OLAP Warehouse ETL
+
+on:
+  schedule:
+    # 18:00 UTC == 02:00 Asia/Manila daily
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'ETL load mode (incremental or full)'
+        required: false
+        default: 'incremental'
+        type: choice
+        options:
+          - incremental
+          - full
+
+jobs:
+  etl-warehouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run VITS Data Warehouse ETL
+        env:
+          DATABASE_URL_PRIMARY: ${{ secrets.DATABASE_URL_PRIMARY }}
+          DATABASE_URL_BACKUP: ${{ secrets.DATABASE_URL_BACKUP }}
+          DW_TARGET: backup
+          ETL_RELOAD_DAYS: '14'
+          LIBRARY_TIMEZONE: Asia/Manila
+        run: |
+          if [ "${{ inputs.mode }}" = "full" ]; then
+            node tools/etl-warehouse.mjs --full
+          else
+            node tools/etl-warehouse.mjs
+          fi

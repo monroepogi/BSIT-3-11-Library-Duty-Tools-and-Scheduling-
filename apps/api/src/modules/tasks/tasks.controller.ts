@@ -105,6 +105,7 @@ export class TasksController {
       version: 1,
     };
     this.store.tasks.unshift(task);
+    this.store.persistence.persistTask(task);
     this.store.recordChange(
       'tasks',
       task.id,
@@ -138,6 +139,7 @@ export class TasksController {
     task.completedAt =
       dto.status === 'done' || dto.status === 'verified' ? new Date().toISOString() : null;
     task.version += 1;
+    this.store.persistence.persistTask(task);
     this.store.recordChange(
       'tasks',
       task.id,
@@ -174,6 +176,7 @@ export class TasksController {
     shift.signedOffAt = new Date().toISOString();
     shift.signoffRemarks = dto.remarks ?? null;
     shift.version += 1;
+    this.store.persistence.persistShift(shift);
     this.store.recordChange(
       'shifts',
       shift.id,

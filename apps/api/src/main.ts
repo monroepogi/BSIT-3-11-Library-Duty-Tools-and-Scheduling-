@@ -1,12 +1,38 @@
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-error';
 import { loadApiConfig } from './common/config';
+
+export function createVitsOpenApiDocument(
+  app: Awaited<ReturnType<typeof NestFactory.create>>,
+): OpenAPIObject {
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('VITS Library Duty & Scheduling API')
+    .setDescription(
+      'Offline-first Student/OIC mobile sync API and Admin Web management API for University Library duty operations.',
+    )
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  return SwaggerModule.createDocument(app, swaggerConfig);
+}
+
+function makeRateLimitEnvelope(message: string) {
+  return {
+    error: {
+      code: 'RATE_LIMITED',
+      message,
+      correlationId: 'rate-limit',
+      timestamp: new Date().toISOString(),
+    },
+  };
+}
 
 export async function configureVitsApp(
   app: Awaited<ReturnType<typeof NestFactory.create>>,
@@ -15,6 +41,9 @@ export async function configureVitsApp(
   const cfg = loadApiConfig();
 
   app.setGlobalPrefix('v1');
+  const expressApp = app as NestExpressApplication;
+  expressApp.set?.('trust proxy', 1);
+  expressApp.useBodyParser?.('json', { limit: '8mb' });
   app.use(helmet());
   app.enableCors({
     origin: cfg.corsOrigins,
@@ -29,14 +58,29 @@ export async function configureVitsApp(
         limit: 20,
         standardHeaders: true,
         legacyHeaders: false,
-        message: {
-          error: {
-            code: 'RATE_LIMITED',
-            message: 'Too many login attempts. Please wait before trying again.',
-            correlationId: 'rate-limit',
-            timestamp: new Date().toISOString(),
-          },
-        },
+        message: makeRateLimitEnvelope(
+          'Too many login attempts. Please wait before trying again.',
+        ),
+      }),
+    );
+    app.use(
+      '/v1/auth/refresh',
+      rateLimit({
+        windowMs: 15 * 60 * 1000,
+        limit: 30,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: makeRateLimitEnvelope('Too many token refresh attempts. Please wait.'),
+      }),
+    );
+    app.use(
+      '/v1',
+      rateLimit({
+        windowMs: 60 * 1000,
+        limit: 300,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: makeRateLimitEnvelope('API rate limit exceeded. Slow down requests.'),
       }),
     );
   }
@@ -50,12 +94,7 @@ export async function configureVitsApp(
   );
   app.useGlobalFilters(new ApiExceptionFilter());
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('VITS Library Duty & Scheduling API')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const doc = SwaggerModule.createDocument(app, swaggerConfig);
+  const doc = createVitsOpenApiDocument(app);
   SwaggerModule.setup('v1/docs', app, doc);
 
   return cfg;

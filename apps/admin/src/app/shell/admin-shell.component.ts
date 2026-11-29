@@ -104,6 +104,7 @@ export class AdminShellComponent {
     { label: 'Sync Batches', path: '/sync-audit', section: 'compliance' },
     { label: 'Discrepancies', path: '/discrepancies', section: 'compliance' },
     { label: 'Compliance Reports', path: '/reports', section: 'compliance' },
+    { label: 'OLAP Analytics', path: '/analytics', section: 'compliance' },
   ];
 
   retryConnection(): void {

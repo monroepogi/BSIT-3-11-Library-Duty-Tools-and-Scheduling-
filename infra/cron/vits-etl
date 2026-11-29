@@ -1,0 +1,7 @@
+# Nightly VITS Data Warehouse (OLAP) ETL job — 02:00 Asia/Manila
+# Install on API host via: cp infra/cron/vits-etl /etc/cron.d/vits-etl && chmod 0644 /etc/cron.d/vits-etl
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+TZ=Asia/Manila
+
+0 2 * * * vits cd /opt/vits/app && /usr/bin/node tools/etl-warehouse.mjs >> /var/log/vits-etl.log 2>&1

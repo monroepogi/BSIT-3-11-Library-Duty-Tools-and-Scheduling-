@@ -583,11 +583,46 @@ export interface SyncPushResponseDto {
 
 export interface SyncPullChangeDto {
   changeSeq: number;
-  table: 'profile' | 'shifts' | 'tasks' | 'hours_summary';
+  table:
+    | 'profile'
+    | 'shifts'
+    | 'tasks'
+    | 'hours_summary'
+    | 'swap_requests'
+    | 'leave_requests'
+    | 'visitors'
+    | 'baggage'
+    | 'paper_loans';
   id: string;
   op: 'upsert' | 'delete';
   data: Record<string, unknown>;
   version: number;
+}
+
+export interface UploadAttachmentRequestDto {
+  fileName: string;
+  mimeType: string;
+  contentBase64: string;
+}
+
+export interface AuditLogEntryDto {
+  id: string;
+  actorUserId: string;
+  actorName: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface ComplianceExportResponseDto {
+  fileName: string;
+  mimeType: 'text/csv' | 'application/pdf';
+  sizeBytes: number;
+  storageId: string;
+  downloadUrl: string;
+  contentBase64: string;
 }
 
 export interface SyncPullResponseDto {
@@ -802,4 +837,109 @@ export interface ComplianceReportDto {
     flagged: number;
   };
   sections: ComplianceSectionRowDto[];
+}
+
+// =============================================================================
+// OLAP Data Warehouse Analytics DTOs (Phase 2)
+// =============================================================================
+
+export interface WarehouseFreshnessDto {
+  configured: boolean;
+  warehouseTarget: 'primary' | 'backup';
+  lastRunId: string | null;
+  lastRunStatus: 'running' | 'success' | 'failed' | 'failed_quality' | null;
+  lastRunFinishedAt: string | null;
+  ageHours: number | null;
+  isStale: boolean;
+  latestError: string | null;
+}
+
+export interface WarehouseComplianceRowDto {
+  semesterId: string;
+  semesterName: string;
+  userId: string;
+  universityId: string;
+  fullName: string;
+  department: string;
+  requiredHours: number;
+  renderedHours: number;
+  completionPct: number;
+  totalShifts: number;
+  missedShifts: number;
+  signedOffShifts: number;
+}
+
+export interface WarehouseComplianceResponseDto {
+  configured: boolean;
+  semesterId: string | null;
+  students: WarehouseComplianceRowDto[];
+}
+
+export type AnalyticsTimeGrain = 'day' | 'week' | 'month';
+
+export interface WarehouseSectionTrendRowDto {
+  period: string;
+  sectionId: string;
+  sectionName: string;
+  totalShifts: number;
+  renderedHours: number;
+  verifiedShifts: number;
+  flaggedShifts: number;
+  missedShifts: number;
+  openDiscrepancies: number;
+  totalDiscrepancies: number;
+}
+
+export interface WarehouseSectionsResponseDto {
+  configured: boolean;
+  grain: AnalyticsTimeGrain;
+  rows: WarehouseSectionTrendRowDto[];
+}
+
+export interface WarehouseRequestFunnelRowDto {
+  semesterId: string;
+  semesterName: string;
+  requestKind: 'swap' | 'leave';
+  status: RequestStatus;
+  requestCount: number;
+  medianEndorseMinutes: number | null;
+  medianDecideMinutes: number | null;
+}
+
+export interface WarehouseRequestFunnelResponseDto {
+  configured: boolean;
+  semesterId: string | null;
+  rows: WarehouseRequestFunnelRowDto[];
+}
+
+export interface WarehouseVisitorTrafficRowDto {
+  sectionId: string;
+  sectionName: string;
+  activityType: 'visitor' | 'baggage' | 'paper_loan';
+  dayOfWeek: number;
+  eventHour: number;
+  entryCount: number;
+  avgDurationMinutes: number | null;
+}
+
+export interface WarehouseVisitorTrafficResponseDto {
+  configured: boolean;
+  rows: WarehouseVisitorTrafficRowDto[];
+}
+
+export interface WarehouseAttendanceIntegrityRowDto {
+  dateKey: number;
+  fullDate: string;
+  oicLabel: string;
+  type: DiscrepancyType;
+  severity: 'low' | 'medium' | 'high';
+  totalCount: number;
+  openCount: number;
+  resolvedCount: number;
+  avgResolveMinutes: number | null;
+}
+
+export interface WarehouseAttendanceIntegrityResponseDto {
+  configured: boolean;
+  rows: WarehouseAttendanceIntegrityRowDto[];
 }

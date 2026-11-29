@@ -108,29 +108,28 @@ export class ReportsPage implements OnInit {
     if (!r) return;
     this.exporting.set(format);
     this.exportMessage.set(null);
+    this.error.set(null);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      const fileName = `vits-compliance-${r.semesterId}.${format}`;
-      const csvBody = [
-        'section_id,section_name,active_students,rendered_hours,target_hours,completion_pct,open_discrepancies',
-        ...r.sections.map(
-          (s) =>
-            `${s.sectionId},"${s.sectionName}",${s.activeStudents},${s.renderedHours},${s.targetHours},${s.completionPct},${s.openDiscrepancies}`,
-        ),
-      ].join('\n');
-      const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/pdf';
-      const blob = new Blob([format === 'csv' ? csvBody : `%PDF-1.4\n% Mock VITS Compliance Report\n${csvBody}`], {
-        type: mime,
-      });
+      const res = await this.api.exportComplianceReport(format, r.semesterId);
+      const binary = atob(res.contentBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: res.mimeType });
       if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
         const href = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = href;
-        a.download = fileName;
+        a.download = res.fileName;
         a.click();
         URL.revokeObjectURL(href);
       }
-      this.exportMessage.set(`Mock ${format.toUpperCase()} export generated (${fileName}).`);
+      this.exportMessage.set(
+        `Server ${format.toUpperCase()} export generated (${res.fileName}, ${res.sizeBytes} bytes).`,
+      );
+    } catch (err) {
+      this.error.set(this.auth.extractErrorMessage(err));
     } finally {
       this.exporting.set(null);
     }

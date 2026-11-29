@@ -65,6 +65,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/reports/reports.page').then((m) => m.ReportsPage),
       },
+      {
+        path: 'analytics',
+        loadComponent: () =>
+          import('./features/analytics/analytics.page').then((m) => m.AnalyticsPage),
+      },
     ],
   },
   { path: '**', redirectTo: 'dashboard' },

@@ -8,26 +8,33 @@ import {
   isApiErrorEnvelope,
   VitsApiError,
   type AuthTokensResponseDto,
+  type BaggageRecordDto,
   type DutyCertificateDto,
   type HoursSummaryDto,
   type IssueDutyCertRequestDto,
   type IssueStudentPassCertRequestDto,
+  type LeaveRequestDto,
   type LoginRequestDto,
   type LogoutRequestDto,
+  type PaperLoanDto,
   type ShiftDto,
   type StudentPassCertificateDto,
+  type SwapRequestDto,
   type TaskDto,
   type TrustPublicKeyDto,
   type UserProfileDto,
+  type VisitorLogDto,
 } from '@vits/shared-types';
 import {
   LocalDbService,
 } from './db/local-db.service';
 import {
   OutboxRepository,
+  RequestsRepository,
   ShiftsRepository,
   TasksRepository,
   TrustCacheRepository,
+  VisitorsRepository,
 } from './db/repositories';
 import { SecureVaultService } from './secure-vault.service';
 import { SyncService } from './sync/sync.service';
@@ -42,6 +49,8 @@ export class AuthService implements AuthSessionPort {
   private readonly db = inject(LocalDbService);
   private readonly shiftsRepo = inject(ShiftsRepository);
   private readonly tasksRepo = inject(TasksRepository);
+  private readonly requestsRepo = inject(RequestsRepository);
+  private readonly visitorsRepo = inject(VisitorsRepository);
   private readonly outboxRepo = inject(OutboxRepository);
   private readonly trustRepo = inject(TrustCacheRepository);
   private readonly sync = inject(SyncService);
@@ -273,6 +282,28 @@ export class AuthService implements AuthSessionPort {
         );
         await this.vault.saveOicDutyCert(user.id, dutyCert);
       }
+
+      const [reqsRes, visRes, bagRes, papRes] = await Promise.all([
+        firstValueFrom(
+          this.api.get<{ swapRequests: SwapRequestDto[]; leaveRequests: LeaveRequestDto[] }>(
+            '/requests/mine',
+            { endpointGroup: 'requests' },
+          ),
+        ),
+        firstValueFrom(
+          this.api.get<{ visitors: VisitorLogDto[] }>('/visitors', { endpointGroup: 'visitors' }),
+        ),
+        firstValueFrom(
+          this.api.get<{ baggage: BaggageRecordDto[] }>('/baggage', { endpointGroup: 'visitors' }),
+        ),
+        firstValueFrom(
+          this.api.get<{ paperLoans: PaperLoanDto[] }>('/papers-borrowed', {
+            endpointGroup: 'visitors',
+          }),
+        ),
+      ]);
+      await this.requestsRepo.replaceRequests(reqsRes.swapRequests, reqsRes.leaveRequests);
+      await this.visitorsRepo.replaceAll(visRes.visitors, bagRes.baggage, papRes.paperLoans);
     } catch {
       // Fall back to cached local DB if initial network hydration is interrupted
     }
