@@ -12,6 +12,7 @@
     "@capacitor/app": "^8.0.0",
     "@capacitor/core": "^8.5.0",
     "@capacitor/network": "^8.0.0",
+    "@capacitor/preferences": "^8.0.1",
     "@ionic/angular": "^9.0.0",
     "ionicons": "^8.0.0"
   },

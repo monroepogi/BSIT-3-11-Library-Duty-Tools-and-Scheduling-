@@ -1,8 +1,6 @@
-import { createRequire } from 'node:module';
+import mod from '../dist/apps/api/vercel.mjs';
 
-const require = createRequire(import.meta.url);
-const mod = require('../dist/apps/api/vercel.cjs');
-const vercelHandler = mod.default ?? mod;
+const vercelHandler = mod?.default ?? mod;
 
 export default async function handler(req, res) {
   return vercelHandler(req, res);

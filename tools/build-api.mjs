@@ -34,9 +34,13 @@ await esbuild.build({
 
 await esbuild.build({
   ...commonEsbuildOptions,
+  format: 'esm',
+  outfile: 'dist/apps/api/vercel.mjs',
+  banner: {
+    js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+  },
   entryPoints: ['apps/api/src/vercel.ts'],
-  outfile: 'dist/apps/api/vercel.cjs',
 });
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-console.log(`Built ${pkg.name} API bundles -> dist/apps/api/main.cjs & dist/apps/api/vercel.cjs`);
+console.log(`Built ${pkg.name} API bundles -> dist/apps/api/main.cjs & dist/apps/api/vercel.mjs`);

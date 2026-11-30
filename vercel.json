@@ -7,7 +7,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 30,
-      "includeFiles": "dist/apps/api/vercel.cjs"
+      "includeFiles": "dist/apps/api/vercel.mjs"
     }
   },
   "rewrites": [
