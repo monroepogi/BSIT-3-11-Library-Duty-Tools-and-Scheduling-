@@ -19,13 +19,18 @@ body {
   background: var(--vits-bg);
   color: var(--vits-text);
   margin: 0;
-  height: 100%;
+  position: static;
+  overflow-x: hidden;
+  overflow-y: auto;
+  height: auto;
+  min-height: 100%;
 }
 
 .admin-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: var(--vits-bg);
 }
 
@@ -123,7 +128,9 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 100vh;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .admin-topbar {

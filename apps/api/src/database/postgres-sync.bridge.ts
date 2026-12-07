@@ -32,6 +32,8 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PostgresSyncBridge.name);
   private writeChain: Promise<void> = Promise.resolve();
   private inFlightRefresh: Promise<void> | null = null;
+  private lastHydratedAt = 0;
+  private readonly refreshTtlMs = 60_000;
 
   constructor(
     @Inject(DualSupabaseService) private readonly dualDb: DualSupabaseService,
@@ -78,6 +80,9 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
    */
   async refreshForRequest(): Promise<void> {
     if (process.env['NODE_ENV'] === 'test' || !this.dualDb.isConfigured()) {
+      return;
+    }
+    if (this.lastHydratedAt > 0 && Date.now() - this.lastHydratedAt < this.refreshTtlMs) {
       return;
     }
     if (!this.inFlightRefresh) {
@@ -597,7 +602,9 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   private async hydrateStoreFromDatabase(): Promise<void> {
     const usersRes = await this.dualDb.query<Record<string, unknown>>(
       `SELECT id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names
-       FROM public.users ORDER BY created_at ASC`,
+       FROM public.users
+       ORDER BY (role != 'student') DESC, (id LIKE 'usr-%') DESC, updated_at DESC
+       LIMIT 500`,
     );
     if (usersRes.rows.length === 0) {
       return;
@@ -646,21 +653,21 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.semesters ORDER BY start_date ASC'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sections ORDER BY code ASC'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.hour_caps LIMIT 1'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.schedule_templates'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.shifts ORDER BY starts_at ASC'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.tasks'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.swap_requests ORDER BY created_at DESC'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.leave_requests ORDER BY created_at DESC'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.request_events ORDER BY created_at ASC'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.visitor_logs ORDER BY checked_in_at DESC'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.baggage_records ORDER BY deposited_at DESC'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.paper_loans ORDER BY borrowed_at DESC'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.schedule_templates LIMIT 200'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.shifts ORDER BY starts_at DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.tasks LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.swap_requests ORDER BY created_at DESC LIMIT 300'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.leave_requests ORDER BY created_at DESC LIMIT 300'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.request_events ORDER BY created_at DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.visitor_logs ORDER BY checked_in_at DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.baggage_records ORDER BY deposited_at DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.paper_loans ORDER BY borrowed_at DESC LIMIT 500'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sync_batches ORDER BY received_at DESC LIMIT 100'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.discrepancies ORDER BY occurred_at DESC'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.discrepancies ORDER BY occurred_at DESC LIMIT 500'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.audit_log ORDER BY created_at DESC LIMIT 200'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sessions WHERE revoked = FALSE'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.attendance'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.change_ledger ORDER BY change_seq ASC'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sessions WHERE revoked = FALSE ORDER BY created_at DESC LIMIT 200'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.attendance ORDER BY oic_ts DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.change_ledger ORDER BY change_seq DESC LIMIT 500'),
     ]);
 
     const secMap = new Map<string, SectionDto>();
@@ -1061,7 +1068,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
     );
 
     if (chgRes.rows.length > 0) {
-      const ledger: ChangeLedgerEntry[] = chgRes.rows.map((r) => ({
+      const ledger: ChangeLedgerEntry[] = [...chgRes.rows].reverse().map((r) => ({
         changeSeq: Number(r['change_seq']),
         table: r['table_name'] as ChangeLedgerEntry['table'],
         id: String(r['record_id']),
@@ -1079,5 +1086,6 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
     }
 
     await this.writeChain;
+    this.lastHydratedAt = Date.now();
   }
 }

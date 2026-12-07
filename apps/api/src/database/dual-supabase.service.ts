@@ -33,9 +33,9 @@ export function createPgPoolOptions(connectionString: string) {
     connectionString.includes('sslmode=require');
   return {
     connectionString,
-    max: isServerless ? 2 : 10,
+    max: isServerless ? 4 : 10,
     idleTimeoutMillis: isServerless ? 10_000 : 30_000,
-    connectionTimeoutMillis: 5_000,
+    connectionTimeoutMillis: isServerless ? 10_000 : 15_000,
     ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   };
 }

@@ -51,11 +51,12 @@ export async function configureVitsApp(
   });
 
   if (enableRateLimit) {
+    const isProd = process.env['VERCEL'] === '1' || process.env['NODE_ENV'] === 'production';
     app.use(
       '/v1/auth/login',
       rateLimit({
         windowMs: 15 * 60 * 1000,
-        limit: 20,
+        limit: isProd ? 20 : 1000,
         standardHeaders: true,
         legacyHeaders: false,
         message: makeRateLimitEnvelope(
@@ -67,7 +68,7 @@ export async function configureVitsApp(
       '/v1/auth/refresh',
       rateLimit({
         windowMs: 15 * 60 * 1000,
-        limit: 30,
+        limit: isProd ? 30 : 1000,
         standardHeaders: true,
         legacyHeaders: false,
         message: makeRateLimitEnvelope('Too many token refresh attempts. Please wait.'),
@@ -77,7 +78,7 @@ export async function configureVitsApp(
       '/v1',
       rateLimit({
         windowMs: 60 * 1000,
-        limit: 300,
+        limit: isProd ? 300 : 5000,
         standardHeaders: true,
         legacyHeaders: false,
         message: makeRateLimitEnvelope('API rate limit exceeded. Slow down requests.'),
