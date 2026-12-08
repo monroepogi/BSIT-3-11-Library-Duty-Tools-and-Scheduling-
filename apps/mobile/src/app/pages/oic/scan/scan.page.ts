@@ -93,6 +93,7 @@ export class ScanPage implements OnDestroy {
   ionViewWillEnter(): void {
     this.customTime = currentManilaHHmm();
     this.error.set(null);
+    void this.sync.syncNow().catch(() => undefined);
   }
 
   ionViewWillLeave(): void {
@@ -199,7 +200,7 @@ export class ScanPage implements OnDestroy {
       const nowMs = Date.now();
       const qrCheck = verifyStudentQrPayload(parsed, trustKeys, nowMs, 90_000);
       if (!qrCheck.valid) {
-        await this.failAndReturn(`${qrCheck.code}: ${qrCheck.reason}`);
+        await this.failAndReturn(qrCheck.reason ?? 'Invalid or expired QR code.');
         return;
       }
 
@@ -210,20 +211,32 @@ export class ScanPage implements OnDestroy {
 
       const studentId = parsed.cert.studentId;
       const studentName = parsed.cert.studentName;
-      const existingShift =
-        this.shiftsRepo
+      const todayIso = getLibraryDateString(new Date(nowMs), 'Asia/Manila');
+      let inProgressShift = this.shiftsRepo
+        .shifts()
+        .find((s) => s.userId === studentId && s.status === 'in_progress');
+      if (this.mode === 'OUT' && !inProgressShift && !this.auth.isOffline()) {
+        await this.sync.syncNow().catch(() => undefined);
+        inProgressShift = this.shiftsRepo
           .shifts()
-          .find((s) => s.userId === studentId && (s.status === 'in_progress' || s.status === 'scheduled')) ??
-        this.shiftsRepo.shifts().find((s) => s.userId === studentId);
+          .find((s) => s.userId === studentId && s.status === 'in_progress');
+      }
 
-      if (this.mode === 'IN' && existingShift?.status === 'in_progress') {
+      if (this.mode === 'IN' && inProgressShift) {
         await this.failAndReturn(`${studentName} is already clocked in.`);
         return;
       }
-      if (this.mode === 'OUT' && existingShift?.status !== 'in_progress') {
+      if (this.mode === 'OUT' && !inProgressShift) {
         await this.failAndReturn(`${studentName} is not currently clocked in.`);
         return;
       }
+
+      const scheduledShift =
+        this.shiftsRepo
+          .shifts()
+          .find((s) => s.userId === studentId && s.status === 'scheduled' && s.shiftDate === todayIso) ??
+        this.shiftsRepo.shifts().find((s) => s.userId === studentId && s.status === 'scheduled');
+      const existingShift = this.mode === 'OUT' ? inProgressShift : (scheduledShift ?? inProgressShift);
 
       let oicCert = await this.vault.getOicDutyCert(oicUser.id);
       if (!oicCert && this.api && !this.auth.isOffline()) {

@@ -2,6 +2,15 @@ import type { ApiErrorCode } from './errors';
 
 export type UserRole = 'student' | 'oic' | 'admin';
 
+export const ALLOWED_DEPARTMENTS = [
+  'PLV CEIT Library Administration',
+  'BS Information Technology',
+  'BS Electrical Engineering',
+  'BS Civil Engineering',
+] as const;
+
+export type AllowedDepartment = (typeof ALLOWED_DEPARTMENTS)[number];
+
 export type EndpointGroup =
   | 'health'
   | 'identity'

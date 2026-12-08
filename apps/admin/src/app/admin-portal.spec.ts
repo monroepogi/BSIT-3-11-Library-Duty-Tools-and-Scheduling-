@@ -133,7 +133,7 @@ describe('Bulk CSV User Import Parser & AdminApiService', () => {
 
     const csv = [
       'university_id,full_name,email,role,department',
-      '2025-99001,Ana Lim,ana.lim@university.edu,student,BS CS',
+      '2025-99001,Ana Lim,ana.lim@university.edu,student,BS Information Technology',
       '2025-99002,Bad Row,not-an-email,unknown,BA Art',
     ].join('\n');
 
@@ -162,7 +162,7 @@ describe('Bulk CSV User Import Parser & AdminApiService', () => {
           fullName: 'Marco Cruz',
           email: 'marco.cruz@university.edu',
           role: 'oic',
-          department: 'BS CS',
+          department: 'BS Electrical Engineering',
         },
         {
           universityId: '',

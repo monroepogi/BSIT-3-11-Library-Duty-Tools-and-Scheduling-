@@ -82,10 +82,10 @@ export class AdminAuthService implements AuthSessionPort {
 
   extractErrorMessage(err: unknown): string {
     if (err instanceof VitsApiError) {
-      return `${err.code}: ${err.message}`;
+      return err.message;
     }
     if (isApiErrorEnvelope(err)) {
-      return `${err.error.code}: ${err.error.message}`;
+      return err.error.message;
     }
     if (err instanceof Error) return err.message;
     return 'Unable to reach the VITS server. Check your connection and try again.';

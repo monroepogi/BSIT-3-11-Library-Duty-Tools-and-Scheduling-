@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '@vits/shared-network';
-import type {
-  AnalyticsTimeGrain,
+import {
+  ALLOWED_DEPARTMENTS,
+  type AnalyticsTimeGrain,
   AvailableShiftDateDto,
   BulkCsvImportResultDto,
   ComplianceExportResponseDto,
@@ -41,6 +42,7 @@ import type {
 } from '@vits/shared-types';
 
 const VALID_ROLES = new Set(['student', 'oic', 'admin']);
+const VALID_DEPARTMENTS = new Set<string>(ALLOWED_DEPARTMENTS);
 
 export function parseUsersCsv(csvText: string): CsvImportRowDto[] {
   const lines = csvText
@@ -68,7 +70,11 @@ export function parseUsersCsv(csvText: string): CsvImportRowDto[] {
     if (!VALID_ROLES.has(role.toLowerCase())) {
       errors.push(`Invalid role "${role || '(empty)'}" (use student, oic, or admin)`);
     }
-    if (!department) errors.push('Missing department');
+    if (!department) {
+      errors.push('Missing department');
+    } else if (!VALID_DEPARTMENTS.has(department)) {
+      errors.push(`Invalid department "${department}"`);
+    }
 
     const normalizedEmail = email.toLowerCase();
     if (normalizedEmail && seenEmails.has(normalizedEmail)) {
@@ -142,7 +148,11 @@ export function parseUsersJson(jsonText: string): CsvImportRowDto[] {
     if (!VALID_ROLES.has(role)) {
       errors.push(`Invalid role "${role || '(empty)'}" (use student, oic, or admin)`);
     }
-    if (!department) errors.push('Missing department');
+    if (!department) {
+      errors.push('Missing department');
+    } else if (!VALID_DEPARTMENTS.has(department)) {
+      errors.push(`Invalid department "${department}"`);
+    }
 
     const normalizedEmail = email.toLowerCase();
     if (normalizedEmail && seenEmails.has(normalizedEmail)) {

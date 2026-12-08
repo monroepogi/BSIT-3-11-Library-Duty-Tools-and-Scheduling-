@@ -58,9 +58,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
           <div class="vits-row" style="margin-bottom: var(--vits-space-3);">
             <div>
               <h2 class="vits-heading" style="margin: 0;">Database Connection &amp; Failover</h2>
-              <div class="vits-muted">
-                Mode: {{ db.mode }} • Auto-Failover: {{ db.autoFailover ? 'Enabled' : 'Disabled' }}
-              </div>
             </div>
             <div class="vits-row">
               <span class="vits-chip" [class.ok]="db.activeDb === 'primary'" [class.warn]="db.activeDb === 'backup'">
@@ -101,7 +98,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
       <div class="admin-grid-2">
         <div class="vits-card">
           <h2 class="vits-heading">Section Hours Compliance</h2>
-          <p class="vits-muted">Rendered vs semester target hours by library section</p>
           @for (sec of r.sections; track sec.sectionId) {
             <div class="admin-chart-bar-row">
               <strong>{{ sec.sectionName }}</strong>
@@ -115,7 +111,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
 
         <div class="vits-card">
           <h2 class="vits-heading">Attendance Verification Breakdown</h2>
-          <p class="vits-muted">QR-verified, pending sync, missed, and flagged shifts</p>
           <div class="vits-row" style="align-items: center;">
             <div class="vits-ring">
               <svg viewBox="0 0 36 36">

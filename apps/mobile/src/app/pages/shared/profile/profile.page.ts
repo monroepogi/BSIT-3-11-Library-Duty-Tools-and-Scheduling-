@@ -53,6 +53,10 @@ export class ProfilePage {
     await this.sync.syncNow().catch(() => undefined);
   }
 
+  dismissFailedOps(): void {
+    void this.outbox.clearFailedOps();
+  }
+
   async signOut(): Promise<void> {
     await this.auth.logout();
   }

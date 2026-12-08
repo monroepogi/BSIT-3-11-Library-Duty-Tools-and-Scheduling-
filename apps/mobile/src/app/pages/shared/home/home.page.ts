@@ -20,7 +20,7 @@ import {
 } from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
 import { NotificationsService } from '../../../core/notifications.service';
-import { ShiftsRepository } from '../../../core/db/repositories';
+import { OutboxRepository, ShiftsRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
 
 interface HomeCalCell {
@@ -95,6 +95,7 @@ export class HomePage implements OnInit {
   readonly sync = inject(SyncService);
   readonly notifications = inject(NotificationsService);
   private readonly api = inject(ApiClient, { optional: true });
+  private readonly outbox = inject(OutboxRepository);
   private readonly shiftsRepo = inject(ShiftsRepository);
   private readonly nav = inject(NavController);
 
@@ -349,6 +350,10 @@ export class HomePage implements OnInit {
       minute: '2-digit',
       timeZone: 'Asia/Manila',
     }).format(d);
+  }
+
+  dismissFailedOps(): void {
+    void this.outbox.clearFailedOps();
   }
 
   go(url: string): void {

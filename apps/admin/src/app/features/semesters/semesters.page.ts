@@ -46,7 +46,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
                 <input id="sem-max" class="admin-input" type="number" name="semMax" [(ngModel)]="semesterMaxHours" min="1" max="250" required />
               </div>
               <button type="submit" class="admin-btn">Save Hour Caps</button>
-              <div class="vits-muted" style="margin-top: var(--vits-space-2);">Last updated: {{ cap.updatedAt }}</div>
             </form>
           }
         </div>

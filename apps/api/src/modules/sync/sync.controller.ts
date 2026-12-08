@@ -217,7 +217,7 @@ export class SyncEngineService {
       const p = op.payload as { status: TaskDto['status'] };
       const task = this.store.tasks.find((t) => t.id === op.entityId);
       if (!task) {
-        return { opId: op.opId, status: 'rejected', code: 'RESOURCE_NOT_FOUND', reason: 'Task not found.' };
+        return { opId: op.opId, status: 'duplicate' };
       }
       if (p.status === 'verified' && user.role !== 'oic') {
         return {
@@ -496,18 +496,24 @@ export class SyncEngineService {
       lastMonoMs: op.createdMonoMs,
     });
 
-    // 4. Roster membership check (section-agnostic across Main Library)
+    // 4. Roster membership check (prioritize active in_progress shift on Time-Out)
     const scanDate = getLibraryDateString(new Date(claimWallMs), this.store.config.libraryTimezone);
     const shift =
-      this.store.shifts.find(
-        (s) => s.id === receipt.oicCert.shiftId && s.userId === studentId && s.status !== 'cancelled',
-      ) ??
-      this.store.shifts.find(
-        (s) => s.userId === studentId && s.shiftDate === scanDate && s.status !== 'cancelled',
-      ) ??
-      this.store.shifts.find(
-        (s) => s.userId === studentId && (s.status === 'in_progress' || s.status === 'scheduled'),
-      );
+      receipt.action === 'OUT'
+        ? (this.store.shifts.find((s) => s.userId === studentId && s.status === 'in_progress') ??
+            this.store.shifts.find(
+              (s) => s.id === receipt.oicCert.shiftId && s.userId === studentId && s.status !== 'cancelled',
+            ) ??
+            this.store.shifts.find(
+              (s) => s.userId === studentId && s.shiftDate === scanDate && s.status !== 'cancelled',
+            ))
+        : (this.store.shifts.find(
+            (s) => s.userId === studentId && s.shiftDate === scanDate && s.status === 'scheduled',
+          ) ??
+            this.store.shifts.find(
+              (s) => s.id === receipt.oicCert.shiftId && s.userId === studentId && s.status !== 'cancelled',
+            ) ??
+            this.store.shifts.find((s) => s.userId === studentId && s.status === 'scheduled'));
 
     if (!shift) {
       const disc = {

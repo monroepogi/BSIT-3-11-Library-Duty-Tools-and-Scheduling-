@@ -122,6 +122,12 @@ export class OutboxRepository {
       draft.outbox = draft.outbox.filter((e) => e.opId !== opId);
     });
   }
+
+  async clearFailedOps(): Promise<void> {
+    await this.db.runTransaction((draft) => {
+      draft.outbox = draft.outbox.filter((e) => !(e.status === 'failed' && e.permanentFailure));
+    });
+  }
 }
 
 @Injectable({ providedIn: 'root' })
@@ -155,21 +161,28 @@ export class ShiftsRepository {
 
   async applyLocalAttendance(
     studentId: string,
-    sectionId: string,
+    _sectionId: string,
     action: 'IN' | 'OUT',
     isoTime: string,
   ): Promise<string | null> {
     let targetShiftId: string | null = null;
     await this.db.runTransaction((draft) => {
+      const targetDate = isoTime.slice(0, 10);
       const shift =
-        draft.cachedShifts.find((s) => s.userId === studentId && s.sectionId === sectionId && s.status !== 'completed') ??
-        draft.cachedShifts.find((s) => s.userId === studentId);
+        action === 'OUT'
+          ? (draft.cachedShifts.find((s) => s.userId === studentId && s.status === 'in_progress') ??
+              draft.cachedShifts.find((s) => s.userId === studentId && s.status !== 'cancelled'))
+          : (draft.cachedShifts.find(
+              (s) => s.userId === studentId && s.status === 'scheduled' && s.shiftDate === targetDate,
+            ) ??
+              draft.cachedShifts.find((s) => s.userId === studentId && s.status === 'scheduled') ??
+              draft.cachedShifts.find((s) => s.userId === studentId && s.status !== 'cancelled'));
       if (!shift) return;
       targetShiftId = shift.id;
       shift.status = action === 'IN' ? 'in_progress' : 'completed';
       shift.attendance = {
         ...shift.attendance,
-        checkInAt: action === 'IN' ? shift.attendance.checkInAt ?? isoTime : shift.attendance.checkInAt,
+        checkInAt: action === 'IN' ? isoTime : shift.attendance.checkInAt,
         checkOutAt: action === 'OUT' ? isoTime : shift.attendance.checkOutAt,
         verificationStatus: 'pending_sync',
       };

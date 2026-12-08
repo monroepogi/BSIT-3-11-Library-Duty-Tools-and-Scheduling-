@@ -143,7 +143,6 @@ function buildMonthCells(
           <div class="vits-stack">
             <div>
               <strong>Selected Date:</strong> {{ availDate }}
-              <div class="vits-muted">9:00 AM – 5:00 PM • Up to 6 student slots (4–6 batch)</div>
             </div>
             <button type="button" class="admin-btn" (click)="openAvailableDate()">+ Open Selected Date</button>
           </div>
@@ -186,7 +185,7 @@ function buildMonthCells(
             </table>
           </div>
         } @else {
-          <div class="vits-muted">No open shift dates yet. Add one above so students can request shifts.</div>
+          <div class="vits-muted">No open shift dates.</div>
         }
       </div>
 
@@ -287,7 +286,7 @@ function buildMonthCells(
         }
         <div class="admin-timetable-col closed">
           <strong>Sun</strong>
-          <div class="vits-muted" style="margin-top: var(--vits-space-3);">Closed (Unavailable)</div>
+          <div class="vits-muted" style="margin-top: var(--vits-space-3);">Closed</div>
         </div>
       </div>
 

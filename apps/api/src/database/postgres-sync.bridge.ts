@@ -35,7 +35,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   private writeChain: Promise<void> = Promise.resolve();
   private inFlightRefresh: Promise<void> | null = null;
   private lastHydratedAt = 0;
-  private readonly refreshTtlMs = 60_000;
+  private readonly refreshTtlMs = 5_000;
 
   constructor(
     @Inject(DualSupabaseService) private readonly dualDb: DualSupabaseService,
@@ -331,28 +331,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           ],
         ),
 
-      persistTask: (t: TaskDto) =>
-        write(
-          `INSERT INTO public.tasks (id, shift_id, section_id, category, assigned_to_user_id, created_by_user_id, title, description, status, completed_at, version)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-           ON CONFLICT (id) DO UPDATE SET
-             status = EXCLUDED.status,
-             completed_at = EXCLUDED.completed_at,
-             version = EXCLUDED.version`,
-          [
-            t.id,
-            t.shiftId,
-            t.sectionId,
-            t.category,
-            t.assignedToUserId,
-            t.createdByUserId,
-            t.title,
-            t.description,
-            t.status,
-            t.completedAt,
-            t.version,
-          ],
-        ),
+      persistTask: (_t: TaskDto) => undefined,
 
       persistSwapRequest: (r: SwapRequestDto) => {
         write(
@@ -740,7 +719,6 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       capRes,
       tplRes,
       shiftRes,
-      taskRes,
       swapRes,
       leaveRes,
       eventRes,
@@ -759,7 +737,6 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.hour_caps LIMIT 1'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.schedule_templates LIMIT 200'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.shifts ORDER BY starts_at DESC LIMIT 500'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.tasks LIMIT 500'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.swap_requests ORDER BY created_at DESC LIMIT 300'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.leave_requests ORDER BY created_at DESC LIMIT 300'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.request_events ORDER BY created_at DESC LIMIT 500'),
@@ -909,30 +886,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       }),
     );
 
-    this.store.tasks.splice(
-      0,
-      this.store.tasks.length,
-      ...taskRes.rows.map((r) => {
-        const assigneeId = r['assigned_to_user_id'] ? String(r['assigned_to_user_id']) : null;
-        const creatorId = String(r['created_by_user_id']);
-        return {
-          id: String(r['id']),
-          shiftId: String(r['shift_id']),
-          sectionId: String(r['section_id']),
-          sectionName: secMap.get(String(r['section_id']))?.name ?? 'Library Section',
-          category: r['category'] as TaskDto['category'],
-          assignedToUserId: assigneeId,
-          assignedToName: assigneeId ? (userMap.get(assigneeId)?.profile.fullName ?? null) : null,
-          createdByUserId: creatorId,
-          createdByName: userMap.get(creatorId)?.profile.fullName ?? creatorId,
-          title: String(r['title']),
-          description: (r['description'] as string) ?? null,
-          status: r['status'] as TaskDto['status'],
-          completedAt: r['completed_at'] ? new Date(String(r['completed_at'])).toISOString() : null,
-          version: Number(r['version']),
-        };
-      }),
-    );
+    this.store.tasks.splice(0, this.store.tasks.length);
 
     this.store.swapRequests.splice(
       0,

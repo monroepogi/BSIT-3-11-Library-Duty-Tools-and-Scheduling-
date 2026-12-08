@@ -19,7 +19,6 @@ import {
   type ShiftDto,
   type StudentPassCertificateDto,
   type SwapRequestDto,
-  type TaskDto,
   type TrustPublicKeyDto,
   type UserProfileDto,
   type VisitorLogDto,
@@ -31,7 +30,6 @@ import {
   OutboxRepository,
   RequestsRepository,
   ShiftsRepository,
-  TasksRepository,
   TrustCacheRepository,
   VisitorsRepository,
 } from './db/repositories';
@@ -47,7 +45,6 @@ export class AuthService implements AuthSessionPort {
   private readonly vault = inject(SecureVaultService);
   private readonly db = inject(LocalDbService);
   private readonly shiftsRepo = inject(ShiftsRepository);
-  private readonly tasksRepo = inject(TasksRepository);
   private readonly requestsRepo = inject(RequestsRepository);
   private readonly visitorsRepo = inject(VisitorsRepository);
   private readonly outboxRepo = inject(OutboxRepository);
@@ -153,6 +150,11 @@ export class AuthService implements AuthSessionPort {
       });
     }
 
+    const prevCachedId = this.db.state().cachedProfile?.id;
+    if (prevCachedId && prevCachedId !== res.user.id) {
+      await this.db.resetAll();
+    }
+
     this.updateTokens(res);
     this.hasPinConfigured.set(await this.vault.hasOfflinePin());
     await this.hydrateAfterAuth(res.user);
@@ -241,13 +243,6 @@ export class AuthService implements AuthSessionPort {
         await this.vault.saveStudentPassCert(user.id, passCert);
         await this.shiftsRepo.replaceShifts(shiftsRes.shifts);
         await this.shiftsRepo.setHoursSummary(hoursRes);
-
-        const tasksRes = await firstValueFrom(
-          this.api.get<{ tasks: TaskDto[] }>('/tasks', {
-            endpointGroup: 'tasks',
-          }),
-        );
-        await this.tasksRepo.replaceTasks(tasksRes.tasks);
       } else if (user.role === 'oic') {
         const sectionId = user.sectionIds[0] ?? 'sec-periodicals';
         const [rosterRes, hoursRes] = await Promise.all([
@@ -311,10 +306,10 @@ export class AuthService implements AuthSessionPort {
 
   extractErrorMessage(err: unknown): string {
     if (err instanceof VitsApiError) {
-      return `${err.code}: ${err.message}`;
+      return err.message;
     }
     if (isApiErrorEnvelope(err)) {
-      return `${err.error.code}: ${err.error.message}`;
+      return err.error.message;
     }
     if (err instanceof Error) return err.message;
     return 'Network unreachable. Check API server connection.';

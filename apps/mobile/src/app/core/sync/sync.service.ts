@@ -39,6 +39,7 @@ export class SyncService {
   private activeSync: Promise<void> | null = null;
   private retryAttempt = 0;
   private retryTimer?: ReturnType<typeof setTimeout>;
+  private pollTimer?: ReturnType<typeof setInterval>;
   private listenersAttached = false;
 
   constructor() {
@@ -65,8 +66,17 @@ export class SyncService {
       });
     }
 
+    if (typeof window !== 'undefined') {
+      this.pollTimer = setInterval(() => {
+        if (hasSession() && this.connectivity.isOnline()) {
+          void this.syncNow().catch(() => undefined);
+        }
+      }, 15_000);
+    }
+
     this.destroyRef.onDestroy(() => {
       if (this.retryTimer) clearTimeout(this.retryTimer);
+      if (this.pollTimer) clearInterval(this.pollTimer);
     });
   }
 
@@ -97,6 +107,7 @@ export class SyncService {
     try {
       await this.pushOutbox();
       await this.pullDeltaPages();
+      await this.refreshLiveSummaryAndShifts();
       this.retryAttempt = 0;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sync failed; will retry automatically.';
@@ -162,6 +173,40 @@ export class SyncService {
 
       await this.applyPullTransaction(page);
       hasMore = page.hasMore;
+    }
+  }
+
+  private async refreshLiveSummaryAndShifts(): Promise<void> {
+    const role = this.db.state().cachedProfile?.role;
+    if (role !== 'student' && role !== 'oic') return;
+    try {
+      if (role === 'student') {
+        const [hoursRes, shiftsRes] = await Promise.all([
+          firstValueFrom(this.api.get<HoursSummaryDto>('/me/hours-summary', { endpointGroup: 'roster' })),
+          firstValueFrom(this.api.get<{ shifts: ShiftDto[] }>('/me/shifts', { endpointGroup: 'roster' })),
+        ]);
+        await this.db.runTransaction((draft) => {
+          draft.cachedHoursSummary = hoursRes;
+          if (this.outbox.pendingCount() === 0) {
+            draft.cachedShifts = shiftsRes.shifts;
+          }
+        });
+      } else {
+        const [hoursRes, rosterRes] = await Promise.all([
+          firstValueFrom(this.api.get<HoursSummaryDto>('/me/hours-summary', { endpointGroup: 'roster' })),
+          firstValueFrom(
+            this.api.get<{ shifts: ShiftDto[] }>('/oic/section-roster', { endpointGroup: 'roster' }),
+          ),
+        ]);
+        await this.db.runTransaction((draft) => {
+          draft.cachedHoursSummary = hoursRes;
+          if (this.outbox.pendingCount() === 0) {
+            draft.cachedShifts = rosterRes.shifts;
+          }
+        });
+      }
+    } catch {
+      // Keep cached live snapshot if endpoint is skipped in mock/offline environments
     }
   }
 

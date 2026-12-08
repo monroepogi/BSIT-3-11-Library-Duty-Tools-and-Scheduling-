@@ -754,7 +754,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
         email: 'new.oic@university.edu',
         fullName: 'New OIC User',
         role: 'oic',
-        department: 'BS CS',
+        department: 'BS Information Technology',
         sectionIds: ['sec-periodicals'],
       })
       .expect(201);
@@ -786,7 +786,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
             email: 'batch.stu@university.edu',
             fullName: 'Batch Student',
             role: 'student',
-            department: 'BA History',
+            department: 'BS Civil Engineering',
             errors: [],
           },
         ],
@@ -1005,7 +1005,19 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
         email: 'badid@university.edu',
         fullName: 'Bad Id User',
         role: 'student',
-        department: 'CEIT',
+        department: 'BS Information Technology',
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/v1/admin/users')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({
+        universityId: '2026-88999',
+        email: 'baddept@university.edu',
+        fullName: 'Bad Dept User',
+        role: 'student',
+        department: 'BA Fine Arts',
       })
       .expect(400);
 
@@ -1037,6 +1049,82 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
         .expect(409);
 
       activeShift.status = prevStatus;
+    }
+
+    // Multi-shift Time-Out prioritizes the in_progress shift even when a scheduled future shift exists first
+    const multiInProgress = store.shifts.find((s) => s.userId === stuAuth.user.id);
+    if (multiInProgress) {
+      multiInProgress.status = 'in_progress';
+      const futureScheduled = {
+        ...multiInProgress,
+        id: 'shf-future-scheduled-e2e',
+        shiftDate: '2026-12-22',
+        status: 'scheduled' as const,
+      };
+      store.shifts.unshift(futureScheduled);
+
+      const multiKeys = generateEd25519Keypair();
+      const stuKeys2 = generateEd25519Keypair();
+      const sCert = (
+        await request(app.getHttpServer())
+          .post('/v1/student/pass-certificates')
+          .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+          .send({ deviceId: 'stu-dev-multi', studentDevicePubkey: stuKeys2.publicKeyB64 })
+          .expect(201)
+      ).body as StudentPassCertificateDto;
+      const oicAuth2 = (
+        await request(app.getHttpServer())
+          .post('/v1/auth/login')
+          .set('X-Client-Id', 'mobile')
+          .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
+          .expect(200)
+      ).body as AuthTokensResponseDto;
+      const oCert = (
+        await request(app.getHttpServer())
+          .post('/v1/oic/duty-certificates')
+          .set('Authorization', `Bearer ${oicAuth2.accessToken}`)
+          .send({
+            shiftId: futureScheduled.id,
+            sectionId: futureScheduled.sectionId,
+            deviceId: 'oic-dev-multi',
+            oicDevicePubkey: multiKeys.publicKeyB64,
+          })
+          .expect(201)
+      ).body as DutyCertificateDto;
+
+      const tNow = Date.now();
+      const sQr = signStudentQrPayload(sCert, stuKeys2.privateKeyB64, tNow, 'nonce-multi-out');
+      const rReceipt = signOicAttendanceReceipt(oCert, sQr, 'OUT', multiKeys.privateKeyB64, {
+        oicTs: tNow,
+        oicMonoMs: 90_000,
+        bootId: 'boot-multi',
+      });
+      const outRes = await request(app.getHttpServer())
+        .post('/v1/sync/push')
+        .set('Authorization', `Bearer ${oicAuth2.accessToken}`)
+        .send({
+          batchId: 'batch-multi-out',
+          deviceId: 'oic-dev-multi',
+          clientSentWallTs: new Date(tNow).toISOString(),
+          clientSentMonoMs: 90_100,
+          bootId: 'boot-multi',
+          ops: [
+            {
+              opId: 'op-multi-out',
+              type: 'attendance.scan',
+              entityId: multiInProgress.id,
+              payload: { receipt: rReceipt },
+              createdWallTs: new Date(tNow).toISOString(),
+              createdMonoMs: 90_000,
+              bootId: 'boot-multi',
+            },
+          ],
+        })
+        .expect(200);
+      expect((outRes.body as SyncPushResponseDto).results[0].status).toBe('applied');
+      expect(multiInProgress.status).toBe('completed');
+      expect(futureScheduled.status).toBe('scheduled');
+      store.shifts.shift();
     }
   });
 });

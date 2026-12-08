@@ -45,7 +45,10 @@
       </div>
       <div class="vits-muted">Pending outbox ops: {{ sync.pendingCount() }}</div>
       @if (sync.failedOps().length > 0) {
-        <div class="vits-banner bad">{{ sync.failedOps()[0].label }}: {{ sync.failedOps()[0].lastError }}</div>
+        <div class="vits-banner bad" style="justify-content: space-between;">
+          <span>{{ sync.failedOps()[0].label }}: {{ sync.failedOps()[0].lastError }}</span>
+          <ion-button fill="clear" size="small" color="light" (click)="dismissFailedOps()">Dismiss</ion-button>
+        </div>
       }
       <ion-button size="small" fill="outline" [disabled]="sync.syncing() || auth.isOffline()" (click)="syncNow()">
         {{ sync.syncing() ? 'Syncing...' : 'Sync Now' }}

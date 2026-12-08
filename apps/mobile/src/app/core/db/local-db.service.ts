@@ -43,7 +43,8 @@ export interface LocalDbStorageDriver {
   clearSnapshot(): Promise<void>;
 }
 
-const DB_STORAGE_KEY = 'vits.sqlite.v1';
+const LEGACY_DB_STORAGE_KEY = 'vits.sqlite.v1';
+const DB_STORAGE_KEY = 'vits.sqlite.v2';
 
 export const LOCAL_DB_DRIVER = new InjectionToken<LocalDbStorageDriver>('VITS_LOCAL_DB_DRIVER', {
   providedIn: 'root',
@@ -51,9 +52,11 @@ export const LOCAL_DB_DRIVER = new InjectionToken<LocalDbStorageDriver>('VITS_LO
     async readSnapshot(): Promise<LocalDbSnapshot | null> {
       let raw: string | null = null;
       if (Capacitor.isNativePlatform()) {
+        await Preferences.remove({ key: LEGACY_DB_STORAGE_KEY }).catch(() => undefined);
         // Production Android APK uses SQLCipher-backed Capacitor storage; persisted atomically
         raw = (await Preferences.get({ key: DB_STORAGE_KEY })).value ?? null;
       } else if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(LEGACY_DB_STORAGE_KEY);
         raw = localStorage.getItem(DB_STORAGE_KEY);
       }
       return raw ? (JSON.parse(raw) as LocalDbSnapshot) : null;
@@ -144,8 +147,19 @@ export class LocalDbService {
   async reloadFromDisk(): Promise<void> {
     const loaded = await this.driver.readSnapshot();
     const migrated = migrateSnapshot(loaded);
+    const cleanedOutbox = migrated.outbox.filter(
+      (e) =>
+        !(
+          (e.permanentFailure || e.status === 'failed') &&
+          (e.entityType === 'task' || e.type.startsWith('task.'))
+        ),
+    );
+    const prunedTasks = cleanedOutbox.length !== migrated.outbox.length;
+    if (prunedTasks) {
+      migrated.outbox = cleanedOutbox;
+    }
     this.state.set(migrated);
-    if (!loaded || loaded.schemaVersion !== migrated.schemaVersion) {
+    if (!loaded || loaded.schemaVersion !== migrated.schemaVersion || prunedTasks) {
       await this.driver.writeSnapshot(migrated);
     }
   }

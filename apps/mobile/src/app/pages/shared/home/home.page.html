@@ -18,8 +18,11 @@
       </div>
     }
     @if (sync.failedOps().length > 0) {
-      <div class="vits-banner bad">
-        <ion-icon name="cloud-offline-outline"></ion-icon> {{ sync.failedOps()[0].label }}: {{ sync.failedOps()[0].lastError }}
+      <div class="vits-banner bad" style="justify-content: space-between;">
+        <span style="display: inline-flex; align-items: center; gap: var(--vits-space-2); min-width: 0;">
+          <ion-icon name="cloud-offline-outline"></ion-icon> {{ sync.failedOps()[0].label }}: {{ sync.failedOps()[0].lastError }}
+        </span>
+        <ion-button fill="clear" size="small" color="light" (click)="dismissFailedOps()">Dismiss</ion-button>
       </div>
     }
 

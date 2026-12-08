@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
+  ALLOWED_DEPARTMENTS,
   getLibraryDateString,
   type BulkCsvImportResultDto,
   type ComplianceExportResponseDto,
@@ -52,6 +53,22 @@ import { InMemoryApiStore } from '../../repositories/in-memory.store';
 import { RequestsService } from '../requests/requests.controller';
 
 const ID_FORMAT_REGEX = /^[0-9-]+$/;
+const ALLOWED_DEPARTMENT_SET = new Set<string>(ALLOWED_DEPARTMENTS);
+
+function normalizeAllowedDepartment(raw: string | undefined, role: UserRole): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) {
+    return role === 'admin' ? 'PLV CEIT Library Administration' : 'BS Information Technology';
+  }
+  if (!ALLOWED_DEPARTMENT_SET.has(trimmed)) {
+    throw new VitsHttpException(
+      400,
+      'VALIDATION_ERROR',
+      `Department must be one of: ${ALLOWED_DEPARTMENTS.join(', ')}.`,
+    );
+  }
+  return trimmed;
+}
 
 const VALID_DAYS_OF_WEEK: Readonly<Record<string, ScheduleTemplateDto['dayOfWeek']>> = {
   mon: 'Mon',
@@ -122,13 +139,15 @@ export class AdminController {
       );
     }
     const sectionIds = body.sectionIds ?? [];
+    const role = body.role ?? 'student';
+    const department = normalizeAllowedDepartment(body.department, role);
     const profile: UserProfileDto = {
       id: `usr-${randomUUID().slice(0, 8)}`,
       universityId: body.universityId.trim(),
       email,
       fullName: body.fullName.trim(),
-      role: body.role ?? 'student',
-      department: body.department?.trim() || 'University Library',
+      role,
+      department,
       active: true,
       sectionIds,
       sectionNames: sectionIds.map((id) => this.store.getSectionName(id)),
@@ -193,7 +212,9 @@ export class AdminController {
     }
     if (body.fullName !== undefined) record.profile.fullName = body.fullName.trim();
     if (body.role !== undefined) record.profile.role = body.role;
-    if (body.department !== undefined) record.profile.department = body.department.trim();
+    if (body.department !== undefined) {
+      record.profile.department = normalizeAllowedDepartment(body.department, record.profile.role);
+    }
     if (body.active !== undefined) record.profile.active = body.active;
     if (body.sectionIds !== undefined) {
       record.profile.sectionIds = body.sectionIds;
@@ -282,13 +303,21 @@ export class AdminController {
         continue;
       }
       const role = (row.role.toLowerCase() as UserRole) || 'student';
+      const dept = row.department.trim();
+      if (!ALLOWED_DEPARTMENT_SET.has(dept)) {
+        rowErrors.push({
+          rowNumber: row.rowNumber,
+          error: `Invalid department "${dept}". Allowed: ${ALLOWED_DEPARTMENTS.join(', ')}`,
+        });
+        continue;
+      }
       const profile: UserProfileDto = {
         id: `usr-${randomUUID().slice(0, 8)}`,
         universityId: row.universityId.trim(),
         email,
         fullName: row.fullName.trim(),
         role,
-        department: row.department.trim(),
+        department: dept,
         active: true,
         sectionIds: ['sec-periodicals'],
         sectionNames: [this.store.getSectionName('sec-periodicals')],
