@@ -1,11 +1,18 @@
 import 'reflect-metadata';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ValidationPipe } from '@nestjs/common';
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+  ValidationPipe,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { Observable, from, switchMap } from 'rxjs';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-error';
 import { loadApiConfig } from './common/config';
@@ -105,19 +112,41 @@ export async function configureVitsApp(
   return cfg;
 }
 
+@Injectable()
+class LocalWriteFlushInterceptor implements NestInterceptor {
+  constructor(private readonly bridge: PostgresSyncBridge) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const req = context.switchToHttp().getRequest<{ method?: string }>();
+    const method = (req?.method ?? 'GET').toUpperCase();
+    const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
+
+    return next.handle().pipe(
+      switchMap((result) =>
+        isMutation
+          ? from(this.bridge.flushWrites().then(() => result))
+          : from(Promise.resolve(result)),
+      ),
+    );
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const cfg = await configureVitsApp(app, cfgShouldLimit());
   const bridge = app.get(PostgresSyncBridge);
+  app.useGlobalInterceptors(new LocalWriteFlushInterceptor(bridge));
   app.use((req: IncomingMessage, _res: ServerResponse, next: (err?: unknown) => void) => {
     const url = req.url ?? '';
+    const method = (req.method ?? 'GET').toUpperCase();
+    const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
     if (
-      req.method !== 'OPTIONS' &&
+      method !== 'OPTIONS' &&
       !url.startsWith('/v1/health') &&
       !url.startsWith('/v1/admin/database/')
     ) {
       void bridge
-        .refreshForRequest()
+        .refreshForRequest(isMutation)
         .then(() => next())
         .catch(() => next());
       return;

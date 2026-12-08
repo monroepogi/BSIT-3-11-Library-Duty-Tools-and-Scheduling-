@@ -68,8 +68,8 @@ export class RosterController {
   getMyHoursSummary(@CurrentUser() user: UserProfileDto): HoursSummaryDto {
     const existing = this.store.hoursByUserId.get(user.id);
     if (existing) return existing;
-    const myShifts = this.store.shifts.filter((s) => s.userId === user.id && s.status !== 'cancelled');
-    const renderedMinutes = myShifts.reduce((acc, s) => acc + s.durationMinutes, 0);
+    const storedUser = this.store.findUserById(user.id)?.profile;
+    const renderedMinutes = storedUser?.renderedMinutes ?? user.renderedMinutes ?? 0;
     const capHours = this.store.hourCap?.semesterMaxHours || 20;
     return {
       semesterId: this.store.semesters.find((s) => s.isActive)?.id ?? 'sem-2026-1',
@@ -246,41 +246,66 @@ export class RosterController {
     const existing = this.store.availableShiftDates[idx];
 
     this.store.availableShiftDates.splice(idx, 1);
-    const affectedShiftIds = new Set<string>();
+    const droppedShiftIds = new Set<string>();
     for (let i = this.store.shiftApplications.length - 1; i >= 0; i--) {
       const app = this.store.shiftApplications[i];
-      if (app.availableDateId === id) {
-        if (app.shiftId) affectedShiftIds.add(app.shiftId);
+      if (app.availableDateId === id || app.shiftDate === existing.shiftDate) {
+        if (app.shiftId) droppedShiftIds.add(app.shiftId);
         this.store.shiftApplications.splice(i, 1);
       }
     }
-    for (const shift of this.store.shifts) {
-      if (
-        shift.status === 'scheduled' &&
-        (affectedShiftIds.has(shift.id) ||
-          (shift.sectionId === existing.sectionId && shift.shiftDate === existing.shiftDate))
-      ) {
-        shift.status = 'cancelled';
-        shift.version += 1;
-        this.store.persistence.persistShift(shift);
+    for (let i = this.store.shifts.length - 1; i >= 0; i--) {
+      const shift = this.store.shifts[i];
+      if (shift.shiftDate === existing.shiftDate || droppedShiftIds.has(shift.id)) {
+        droppedShiftIds.add(shift.id);
+        this.store.shifts.splice(i, 1);
         this.store.recordChange(
           'shifts',
           shift.id,
-          'upsert',
-          shift as unknown as Record<string, unknown>,
-          shift.version,
+          'delete',
+          {},
+          shift.version + 1,
           [shift.userId],
           [shift.sectionId],
         );
       }
     }
-    this.store.persistence.deleteAvailableShiftDate(id);
+    for (let i = this.store.attendance.length - 1; i >= 0; i--) {
+      if (droppedShiftIds.has(this.store.attendance[i].shiftId)) {
+        this.store.attendance.splice(i, 1);
+      }
+    }
+    for (let i = this.store.swapRequests.length - 1; i >= 0; i--) {
+      const req = this.store.swapRequests[i];
+      if (
+        droppedShiftIds.has(req.requesterShiftId) ||
+        (req.targetShiftId && droppedShiftIds.has(req.targetShiftId))
+      ) {
+        this.store.swapRequests.splice(i, 1);
+      }
+    }
+    for (let i = this.store.leaveRequests.length - 1; i >= 0; i--) {
+      if (droppedShiftIds.has(this.store.leaveRequests[i].shiftId)) {
+        this.store.leaveRequests.splice(i, 1);
+      }
+    }
+    for (let i = this.store.discrepancies.length - 1; i >= 0; i--) {
+      const dShiftId = this.store.discrepancies[i].shiftId;
+      if (dShiftId && droppedShiftIds.has(dShiftId)) {
+        this.store.discrepancies.splice(i, 1);
+      }
+    }
+    this.store.persistence.deleteScheduleDateCascade(
+      id,
+      existing.shiftDate,
+      Array.from(droppedShiftIds),
+    );
     this.store.appendAudit(
       user,
       'DELETE_AVAILABLE_SHIFT_DATE',
       'available_shift_date',
       id,
-      `${existing.sectionName} ${existing.shiftDate}`,
+      `${existing.sectionName} ${existing.shiftDate} (droppedShifts=${droppedShiftIds.size})`,
     );
     return { deleted: true };
   }

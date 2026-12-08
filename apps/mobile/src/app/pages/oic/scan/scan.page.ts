@@ -212,15 +212,12 @@ export class ScanPage implements OnDestroy {
       const studentId = parsed.cert.studentId;
       const studentName = parsed.cert.studentName;
       const todayIso = getLibraryDateString(new Date(nowMs), 'Asia/Manila');
-      let inProgressShift = this.shiftsRepo
+      if (!this.auth.isOffline()) {
+        await this.sync.syncNow().catch(() => undefined);
+      }
+      const inProgressShift = this.shiftsRepo
         .shifts()
         .find((s) => s.userId === studentId && s.status === 'in_progress');
-      if (this.mode === 'OUT' && !inProgressShift && !this.auth.isOffline()) {
-        await this.sync.syncNow().catch(() => undefined);
-        inProgressShift = this.shiftsRepo
-          .shifts()
-          .find((s) => s.userId === studentId && s.status === 'in_progress');
-      }
 
       if (this.mode === 'IN' && inProgressShift) {
         await this.failAndReturn(`${studentName} is already clocked in.`);
@@ -231,19 +228,11 @@ export class ScanPage implements OnDestroy {
         return;
       }
 
-      let scheduledShift =
+      const scheduledShift =
         this.shiftsRepo
           .shifts()
           .find((s) => s.userId === studentId && s.status === 'scheduled' && s.shiftDate === todayIso) ??
         this.shiftsRepo.shifts().find((s) => s.userId === studentId && s.status === 'scheduled');
-      if (this.mode === 'IN' && !scheduledShift && !this.auth.isOffline()) {
-        await this.sync.syncNow().catch(() => undefined);
-        scheduledShift =
-          this.shiftsRepo
-            .shifts()
-            .find((s) => s.userId === studentId && s.status === 'scheduled' && s.shiftDate === todayIso) ??
-          this.shiftsRepo.shifts().find((s) => s.userId === studentId && s.status === 'scheduled');
-      }
       if (this.mode === 'IN' && !scheduledShift) {
         await this.failAndReturn(`${studentName} has no scheduled shift to clock in.`);
         return;

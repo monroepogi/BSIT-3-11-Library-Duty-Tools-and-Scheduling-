@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import {
   IonButton,
   IonContent,
@@ -98,6 +98,7 @@ export class HomePage implements OnInit {
   private readonly outbox = inject(OutboxRepository);
   private readonly shiftsRepo = inject(ShiftsRepository);
   private readonly nav = inject(NavController);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly availableDates = signal<AvailableShiftDateDto[]>([]);
   readonly selectedCalDate = signal<string | null>(null);
@@ -198,6 +199,20 @@ export class HomePage implements OnInit {
 
   ngOnInit(): void {
     void this.auth.ensureInitialized().then(() => this.loadRoleHomeData());
+    if (typeof window !== 'undefined') {
+      const triggerRefresh = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!this.scheduleBusy() && this.auth.isAuthenticated() && !this.auth.isOffline()) {
+          void this.loadRoleHomeData();
+        }
+      };
+      const timer = setInterval(triggerRefresh, 8_000);
+      window.addEventListener('focus', triggerRefresh);
+      this.destroyRef.onDestroy(() => {
+        clearInterval(timer);
+        window.removeEventListener('focus', triggerRefresh);
+      });
+    }
   }
 
   ionViewWillEnter(): void {

@@ -933,7 +933,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .delete(`/v1/available-dates/${availId}`)
       .set('Authorization', `Bearer ${adminAuth.accessToken}`)
       .expect(200);
-    expect(store.shifts.find((s) => s.id === shiftToDropId)?.status).toBe('cancelled');
+    expect(store.shifts.find((s) => s.id === shiftToDropId)).toBeUndefined();
 
     const reopenRes = await request(app.getHttpServer())
       .post('/v1/available-dates')

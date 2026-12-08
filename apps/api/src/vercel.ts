@@ -61,12 +61,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
   const { expressHandler, bridge } = await cachedRuntimePromise;
   const url = req.url ?? '';
+  const method = (req.method ?? 'GET').toUpperCase();
+  const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
   if (
-    req.method !== 'OPTIONS' &&
+    method !== 'OPTIONS' &&
     !url.startsWith('/v1/health') &&
     !url.startsWith('/v1/admin/database/')
   ) {
-    await bridge.refreshForRequest();
+    await bridge.refreshForRequest(isMutation);
   }
   expressHandler(req, res);
 }

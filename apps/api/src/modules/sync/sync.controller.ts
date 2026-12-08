@@ -502,6 +502,9 @@ export class SyncEngineService {
       receipt.action === 'OUT'
         ? (this.store.shifts.find((s) => s.userId === studentId && s.status === 'in_progress') ??
             this.store.shifts.find(
+              (s) => s.id === op.entityId && s.userId === studentId && s.status !== 'cancelled',
+            ) ??
+            this.store.shifts.find(
               (s) => s.id === receipt.oicCert.shiftId && s.userId === studentId && s.status !== 'cancelled',
             ) ??
             this.store.shifts.find(
@@ -533,6 +536,10 @@ export class SyncEngineService {
         code: 'SHIFT_NOT_ROSTERED',
         reason: 'Student is not rostered for a shift in this section today.',
       };
+    }
+
+    if (receipt.action === 'OUT' && shift.status === 'completed') {
+      return { opId: op.opId, status: 'duplicate' };
     }
 
     const rawOverride = op.payload['overrideTimeIso'];

@@ -112,6 +112,7 @@ export interface StorePersistenceHooks {
   persistChange(c: ChangeLedgerEntry): void;
   persistAvailableShiftDate(d: AvailableShiftDateDto): void;
   deleteAvailableShiftDate(id: string): void;
+  deleteScheduleDateCascade(availableDateId: string, shiftDate: string, shiftIds: string[]): void;
   persistShiftApplication(a: ShiftApplicationDto): void;
 }
 
@@ -139,6 +140,7 @@ const NOOP_PERSISTENCE: StorePersistenceHooks = {
   persistChange: () => undefined,
   persistAvailableShiftDate: () => undefined,
   deleteAvailableShiftDate: () => undefined,
+  deleteScheduleDateCascade: () => undefined,
   persistShiftApplication: () => undefined,
 };
 

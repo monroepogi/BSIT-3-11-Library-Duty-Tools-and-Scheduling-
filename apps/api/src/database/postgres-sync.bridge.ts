@@ -50,7 +50,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   private writeChain: Promise<void> = Promise.resolve();
   private inFlightRefresh: Promise<void> | null = null;
   private lastHydratedAt = 0;
-  private readonly refreshTtlMs = 5_000;
+  private readonly refreshTtlMs = 1_000;
 
   constructor(
     @Inject(DualSupabaseService) private readonly dualDb: DualSupabaseService,
@@ -132,11 +132,11 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
    * Re-hydrates operational state from Postgres before handling a serverless request
    * so multiple Vercel instances stay consistent with the latest committed data.
    */
-  async refreshForRequest(): Promise<void> {
+  async refreshForRequest(force = false): Promise<void> {
     if (process.env['NODE_ENV'] === 'test' || !this.dualDb.isConfigured()) {
       return;
     }
-    if (this.lastHydratedAt > 0 && Date.now() - this.lastHydratedAt < this.refreshTtlMs) {
+    if (!force && this.lastHydratedAt > 0 && Date.now() - this.lastHydratedAt < this.refreshTtlMs) {
       return;
     }
     if (!this.inFlightRefresh) {
@@ -660,6 +660,49 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       deleteAvailableShiftDate: (id: string) =>
         write(`DELETE FROM public.available_shift_dates WHERE id = $1`, [id]),
 
+      deleteScheduleDateCascade: (availableDateId: string, shiftDate: string, shiftIds: string[]) => {
+        const idsParam = shiftIds.length > 0 ? shiftIds : null;
+        write(
+          `DELETE FROM public.attendance
+           WHERE shift_id IN (SELECT id FROM public.shifts WHERE shift_date = $1::date)
+              OR ($2::text[] IS NOT NULL AND shift_id = ANY($2))`,
+          [shiftDate, idsParam],
+        );
+        write(
+          `DELETE FROM public.swap_requests
+           WHERE requester_shift_id IN (SELECT id FROM public.shifts WHERE shift_date = $1::date)
+              OR target_shift_id IN (SELECT id FROM public.shifts WHERE shift_date = $1::date)
+              OR ($2::text[] IS NOT NULL AND (requester_shift_id = ANY($2) OR target_shift_id = ANY($2)))`,
+          [shiftDate, idsParam],
+        );
+        write(
+          `DELETE FROM public.leave_requests
+           WHERE shift_id IN (SELECT id FROM public.shifts WHERE shift_date = $1::date)
+              OR ($2::text[] IS NOT NULL AND shift_id = ANY($2))`,
+          [shiftDate, idsParam],
+        );
+        write(
+          `DELETE FROM public.discrepancies
+           WHERE shift_id IN (SELECT id FROM public.shifts WHERE shift_date = $1::date)
+              OR ($2::text[] IS NOT NULL AND shift_id = ANY($2))`,
+          [shiftDate, idsParam],
+        );
+        write(
+          `DELETE FROM public.shift_applications
+           WHERE available_date_id = $1
+              OR shift_id IN (SELECT id FROM public.shifts WHERE shift_date = $2::date)
+              OR ($3::text[] IS NOT NULL AND shift_id = ANY($3))`,
+          [availableDateId, shiftDate, idsParam],
+        );
+        write(
+          `DELETE FROM public.shifts
+           WHERE shift_date = $1::date
+              OR ($2::text[] IS NOT NULL AND id = ANY($2))`,
+          [shiftDate, idsParam],
+        );
+        write(`DELETE FROM public.available_shift_dates WHERE id = $1`, [availableDateId]);
+      },
+
       persistShiftApplication: (a: ShiftApplicationDto) =>
         write(
           `INSERT INTO public.shift_applications
@@ -830,21 +873,19 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
 
     const activeSem =
       this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
+    this.store.hoursByUserId.clear();
     for (const u of hydratedUsers) {
       const mins = u.profile.renderedMinutes ?? 0;
-      if (mins > 0) {
-        const existing = this.store.hoursByUserId.get(u.profile.id);
-        this.store.hoursByUserId.set(u.profile.id, {
-          semesterId: existing?.semesterId ?? activeSem?.id ?? 'sem-2026-1',
-          semesterName: existing?.semesterName ?? activeSem?.name ?? '1st Semester AY 2026–2027',
-          renderedMinutes: mins,
-          weeklyRenderedMinutes: existing?.weeklyRenderedMinutes ?? mins,
-          approvedLeaveMinutes: existing?.approvedLeaveMinutes ?? 0,
-          pendingMinutes: existing?.pendingMinutes ?? 0,
-          semesterCapMinutes: (this.store.hourCap.semesterMaxHours || 20) * 60,
-          weeklyCapMinutes: (this.store.hourCap.weeklyMaxHours || 12) * 60,
-        });
-      }
+      this.store.hoursByUserId.set(u.profile.id, {
+        semesterId: activeSem?.id ?? 'sem-2026-1',
+        semesterName: activeSem?.name ?? '1st Semester AY 2026–2027',
+        renderedMinutes: mins,
+        weeklyRenderedMinutes: mins,
+        approvedLeaveMinutes: 0,
+        pendingMinutes: 0,
+        semesterCapMinutes: (this.store.hourCap.semesterMaxHours || 20) * 60,
+        weeklyCapMinutes: (this.store.hourCap.weeklyMaxHours || 12) * 60,
+      });
     }
 
     this.store.scheduleTemplates.splice(
