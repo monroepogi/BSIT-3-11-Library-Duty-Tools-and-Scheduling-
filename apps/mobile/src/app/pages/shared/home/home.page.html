@@ -3,6 +3,15 @@
     <ion-header class="ion-no-border vits-scroll-header">
       <ion-toolbar>
         <ion-title>{{ auth.role() === 'OIC' ? 'Duty overview' : 'Home' }}</ion-title>
+        <ion-buttons slot="end">
+          <ion-button
+            fill="clear"
+            (click)="theme.toggle()"
+            [attr.aria-label]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+          >
+            <ion-icon [name]="theme.isDark() ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+          </ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
   }
@@ -37,6 +46,14 @@
           @if (panel() !== 'overview') {
             <button type="button" class="sw-round" aria-label="Back to overview" (click)="panel.set('overview')">←</button>
           }
+          <button
+            type="button"
+            class="sw-round"
+            [attr.aria-label]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+            (click)="theme.toggle()"
+          >
+            <ion-icon [name]="theme.isDark() ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+          </button>
           <button type="button" class="sw-round" aria-label="Notifications" (click)="openAlerts()">
             <ion-icon name="notifications-outline"></ion-icon>
             @if (notifications.unreadCount()) {

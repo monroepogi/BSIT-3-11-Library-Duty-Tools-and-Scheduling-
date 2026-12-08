@@ -3,6 +3,15 @@
     <ion-toolbar>
       <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
       <ion-title>Profile</ion-title>
+      <ion-buttons slot="end">
+        <ion-button
+          fill="clear"
+          (click)="theme.toggle()"
+          [attr.aria-label]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+        >
+          <ion-icon [name]="theme.isDark() ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+        </ion-button>
+      </ion-buttons>
     </ion-toolbar>
   </ion-header>
 
@@ -32,6 +41,19 @@
     }
 
     <ion-button expand="block" fill="outline" (click)="openMessages()">Messages</ion-button>
+
+    <div class="vits-card vits-stack">
+      <div class="vits-row">
+        <div>
+          <strong>Appearance</strong>
+          <div class="vits-muted">{{ theme.isDark() ? 'Dark mode enabled' : 'Light mode enabled' }}</div>
+        </div>
+        <ion-button size="small" fill="outline" (click)="theme.toggle()">
+          <ion-icon slot="start" [name]="theme.isDark() ? 'sunny-outline' : 'moon-outline'"></ion-icon>
+          {{ theme.isDark() ? 'Light Mode' : 'Dark Mode' }}
+        </ion-button>
+      </div>
+    </div>
 
     <div class="vits-card vits-stack">
       <strong>Offline PIN</strong>

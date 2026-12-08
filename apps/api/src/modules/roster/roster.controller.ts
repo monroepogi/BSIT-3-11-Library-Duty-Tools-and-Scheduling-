@@ -39,6 +39,15 @@ function parseTimeMinutes(hhmm: string): number {
   return h * 60 + min;
 }
 
+function computeDutyDurationMinutes(startTime: string, endTime: string): number {
+  const startMin = parseTimeMinutes(startTime);
+  const endMin = parseTimeMinutes(endTime);
+  if (startMin === 8 * 60 && endMin === 17 * 60) {
+    return 600;
+  }
+  return Math.max(60, endMin - startMin);
+}
+
 @ApiTags('roster')
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -230,7 +239,7 @@ export class RosterController {
         );
       }
       existing.endTime = nextEnd;
-      const nextDuration = Math.max(60, endMins - startMins);
+      const nextDuration = computeDutyDurationMinutes(existing.startTime, nextEnd);
       const affectedShiftIds = new Set<string>();
       for (const app of this.store.shiftApplications) {
         if (app.availableDateId === id) {
@@ -433,9 +442,7 @@ export class RosterController {
           (s.status === 'scheduled' || s.status === 'in_progress'),
       )
       .reduce((acc, s) => acc + s.durationMinutes, 0);
-    const startMin = parseTimeMinutes(avail.startTime);
-    const endMin = parseTimeMinutes(avail.endTime);
-    const durationMinutes = Math.max(60, endMin - startMin);
+    const durationMinutes = computeDutyDurationMinutes(avail.startTime, avail.endTime);
     if (renderedMinutes + upcomingMinutes + durationMinutes > capMinutes) {
       throw new VitsHttpException(
         409,
@@ -618,9 +625,7 @@ export class RosterController {
       }
 
       const sec = this.store.sections.find((s) => s.id === avail.sectionId);
-      const startMin = parseTimeMinutes(avail.startTime);
-      const endMin = parseTimeMinutes(avail.endTime);
-      const durationMinutes = Math.max(60, endMin - startMin);
+      const durationMinutes = computeDutyDurationMinutes(avail.startTime, avail.endTime);
 
       createdShift = {
         id: `shf-${randomUUID().slice(0, 10)}`,

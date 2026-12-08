@@ -71,6 +71,9 @@ interface NavItem {
             <span class="vits-chip" [class.ok]="connectivity.isOnline()" [class.bad]="!connectivity.isOnline()">
               {{ connectivity.isOnline() ? 'Online' : 'Disconnected' }}
             </span>
+            <button type="button" class="admin-btn secondary sm" (click)="toggleTheme()">
+              {{ isDark() ? 'Light Mode' : 'Dark Mode' }}
+            </button>
             <button type="button" class="admin-btn secondary sm" (click)="logout()">
               Sign out
             </button>
@@ -99,10 +102,26 @@ export class AdminShellComponent {
   readonly auth = inject(AdminAuthService);
   readonly connectivity = inject(ConnectivityService);
   readonly sidebarOpen = signal(false);
+  readonly isDark = signal(false);
 
   constructor() {
-    document.documentElement.dataset['vitsAdminTheme'] = 'light';
-    localStorage.setItem('vits-admin-theme', 'light');
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('vits-admin-theme') : null;
+    this.applyTheme(saved === 'dark');
+  }
+
+  toggleTheme(): void {
+    this.applyTheme(!this.isDark());
+  }
+
+  private applyTheme(dark: boolean): void {
+    this.isDark.set(dark);
+    const mode = dark ? 'dark' : 'light';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset['vitsAdminTheme'] = mode;
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('vits-admin-theme', mode);
+    }
   }
 
   readonly navItems: NavItem[] = [

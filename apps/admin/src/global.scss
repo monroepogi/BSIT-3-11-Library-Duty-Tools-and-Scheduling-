@@ -606,8 +606,58 @@ body {
 
 .admin-sidebar { border-right: 1px solid var(--vits-border); }
 .admin-shell { background: var(--vits-bg); }
-/* Shared identity, desktop density and interaction feedback. */
-.admin-sidebar{background:#0F299F}.admin-brand-mark{background:white;border-radius:14px;padding:6px}.admin-brand-mark img{object-fit:contain}.admin-shell button,.admin-shell a{transition:background .18s,box-shadow .18s,transform .18s}.admin-shell button:active{transform:scale(.98)}.admin-shell button:focus-visible,.admin-shell a:focus-visible{outline:3px solid #9333EA;outline-offset:3px}@media(prefers-reduced-motion:reduce){.admin-shell button,.admin-shell a{transition:none}}
+/* Shared identity, desktop density, button spacing and Light/Dark themes */
+.admin-sidebar { background: #0F299F; }
+.admin-brand-mark { background: white; border-radius: 14px; padding: 6px; }
+.admin-brand-mark img { object-fit: contain; }
+.admin-shell .vits-row, .admin-toolbar { gap: 10px; }
+.admin-btn + .admin-btn { margin-left: 4px; }
+.vits-row > .admin-btn + .admin-btn, .admin-toolbar > .admin-btn + .admin-btn { margin-left: 0; }
+.admin-shell button, .admin-shell a { transition: background .18s, box-shadow .18s, transform .18s; }
+.admin-shell button:active { transform: scale(.98); }
+.admin-shell button:focus-visible, .admin-shell a:focus-visible { outline: 3px solid #9333EA; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .admin-shell button, .admin-shell a { transition: none; } }
 
+html, body, app-root { color-scheme: light; background: #f5f6fa; }
 
-html,body,app-root{color-scheme:light;background:#f5f6fa;}
+html[data-vits-admin-theme='dark'],
+html[data-vits-admin-theme='dark'] body,
+html[data-vits-admin-theme='dark'] app-root {
+  color-scheme: dark;
+  background: #0f121a !important;
+  color: #f3f5ff;
+  --vits-bg: #0f121a;
+  --vits-surface: #191d29;
+  --vits-text: #f3f5ff;
+  --vits-ink: #f3f5ff;
+  --vits-muted: #a8b2cb;
+  --vits-border: #2e3548;
+  --vits-soft-ink: #242a3b;
+  --vits-soft-blue: #243266;
+  --vits-primary: #4c6ef5;
+  --vits-on-primary: #ffffff;
+}
+html[data-vits-admin-theme='dark'] .admin-topbar {
+  background: rgba(25, 29, 41, 0.92);
+  color: #f3f5ff;
+  border-bottom-color: #2e3548;
+}
+html[data-vits-admin-theme='dark'] .admin-sidebar {
+  background: #131936;
+  border-right-color: #2e3548;
+}
+html[data-vits-admin-theme='dark'] .admin-table th,
+html[data-vits-admin-theme='dark'] .admin-limit-card {
+  background: #212638;
+  color: #dce5ff;
+}
+html[data-vits-admin-theme='dark'] .admin-table tbody tr:hover {
+  background: #202536;
+}
+html[data-vits-admin-theme='dark'] .admin-input,
+html[data-vits-admin-theme='dark'] .admin-select,
+html[data-vits-admin-theme='dark'] .admin-textarea {
+  background: #121620;
+  color: #f3f5ff;
+  border-color: #3a4158;
+}

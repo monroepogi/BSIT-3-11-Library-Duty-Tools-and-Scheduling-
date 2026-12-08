@@ -583,10 +583,21 @@ export class SyncEngineService {
         verificationStatus: wallDriftMs > MAX_CLOCK_DRIFT_MS ? 'flagged' : 'verified',
       };
       if (shift.attendance.checkInAt) {
-        const renderedDelta = Math.max(
+        const rawDelta = Math.max(
           0,
           Math.round((Date.parse(eventIso) - Date.parse(shift.attendance.checkInAt)) / 60_000),
         );
+        const toManilaHHmm = (iso: string) =>
+          new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Manila',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          }).format(new Date(iso));
+        const inHHmm = toManilaHHmm(shift.attendance.checkInAt);
+        const outHHmm = toManilaHHmm(eventIso);
+        const renderedDelta =
+          (inHHmm === '08:00' && outHHmm === '17:00') || rawDelta === 540 ? 600 : rawDelta;
         if (renderedDelta > 0) {
           const activeSem =
             this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];

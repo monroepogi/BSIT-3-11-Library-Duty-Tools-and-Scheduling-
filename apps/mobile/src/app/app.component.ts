@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
@@ -6,8 +6,9 @@ import {
   qrCodeOutline, scanOutline, add, checkmarkCircleOutline, cloudOfflineOutline, syncOutline,
   attachOutline, logOutOutline, timeOutline, shieldCheckmarkOutline, chevronForward,
   cameraOutline, closeOutline, notificationsOutline, eyeOutline, eyeOffOutline,
-  chatbubblesOutline, refreshOutline, arrowBackOutline
+  chatbubblesOutline, refreshOutline, arrowBackOutline, moonOutline, sunnyOutline
 } from 'ionicons/icons';
+import { ThemeService } from './core/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -16,15 +17,15 @@ import {
   imports: [IonApp, IonRouterOutlet],
 })
 export class AppComponent {
+  readonly theme = inject(ThemeService);
+
   constructor() {
-    document.documentElement.dataset['vitsTheme'] = 'light';
-    localStorage.setItem('vits-theme', 'light');
     addIcons({
       homeOutline, calendarOutline, clipboardOutline, mailOutline, personOutline, bookOutline,
       qrCodeOutline, scanOutline, add, checkmarkCircleOutline, cloudOfflineOutline, syncOutline,
       attachOutline, logOutOutline, timeOutline, shieldCheckmarkOutline, chevronForward,
       cameraOutline, closeOutline, notificationsOutline, eyeOutline, eyeOffOutline,
-      chatbubblesOutline, refreshOutline, arrowBackOutline
+      chatbubblesOutline, refreshOutline, arrowBackOutline, moonOutline, sunnyOutline
     });
   }
 }

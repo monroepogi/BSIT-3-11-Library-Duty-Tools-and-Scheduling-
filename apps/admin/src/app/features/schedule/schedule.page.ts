@@ -170,7 +170,7 @@ function buildMonthCells(
                       <span [class]="'vits-chip ' + (d.status === 'open' ? 'ok' : 'warn')">{{ d.status }}</span>
                     </td>
                     <td>
-                      <div class="vits-row" style="gap: 6px;">
+                      <div class="vits-row" style="gap: 10px;">
                         <button type="button" class="admin-btn secondary sm" (click)="toggleAvailableStatus(d)">
                           {{ d.status === 'open' ? 'Close' : 'Reopen' }}
                         </button>
@@ -224,7 +224,7 @@ function buildMonthCells(
                     </td>
                     <td>
                       @if (app.status === 'pending') {
-                        <div class="vits-row" style="gap: 6px;">
+                        <div class="vits-row" style="gap: 10px;">
                           <button type="button" class="admin-btn success sm" (click)="decideApp(app.id, 'approve')">
                             Approve
                           </button>

@@ -852,6 +852,13 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
         .expect(200)
     ).body as AuthTokensResponseDto;
 
+    // Remove synthetic shifts added to Liam by prior tests so 10-hour (600 min) capacity calculation is isolated
+    for (let i = store.shifts.length - 1; i >= 0; i -= 1) {
+      if (store.shifts[i].userId === stuAuth.user.id && store.shifts[i].id !== 'shf-today-liam') {
+        store.shifts.splice(i, 1);
+      }
+    }
+
     // Student cannot open an available date
     await request(app.getHttpServer())
       .post('/v1/available-dates')
@@ -888,7 +895,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
     expect(openRes.body.date.endTime).toBe('17:00');
     expect(openRes.body.date.slotsTotal).toBe(6);
 
-    // First-come, first-served confirmation automatically schedules the 9-hour (8am-5pm) shift
+    // First-come, first-served confirmation automatically credits 8am-5pm full-day shifts as 10 hours (600 min)
     const appRes = await request(app.getHttpServer())
       .post('/v1/shift-applications')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
@@ -897,7 +904,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
     const appId = appRes.body.application.id as string;
     expect(appRes.body.application.status).toBe('approved');
     expect(appRes.body.createdShift.shiftDate).toBe(futureWeekday);
-    expect(appRes.body.createdShift.durationMinutes).toBe(540);
+    expect(appRes.body.createdShift.durationMinutes).toBe(600);
 
     await request(app.getHttpServer())
       .post('/v1/shift-applications')

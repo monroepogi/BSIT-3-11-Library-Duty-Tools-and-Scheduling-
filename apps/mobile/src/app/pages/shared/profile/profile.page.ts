@@ -15,6 +15,7 @@ import {
 import { AuthService } from '../../../core/auth.service';
 import { OutboxRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
+import { ThemeService } from '../../../core/theme.service';
 
 @Component({
   selector: 'app-profile',
@@ -37,6 +38,7 @@ export class ProfilePage {
   readonly auth = inject(AuthService);
   readonly sync = inject(SyncService);
   readonly outbox = inject(OutboxRepository);
+  readonly theme = inject(ThemeService);
   private readonly nav = inject(NavController);
 
   pinInput = '';

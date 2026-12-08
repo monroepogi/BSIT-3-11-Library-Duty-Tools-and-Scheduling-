@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import {
   IonButton,
+  IonButtons,
   IonContent,
   IonHeader,
   IonIcon,
@@ -22,6 +23,7 @@ import { AuthService } from '../../../core/auth.service';
 import { NotificationsService } from '../../../core/notifications.service';
 import { OutboxRepository, ShiftsRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
+import { ThemeService } from '../../../core/theme.service';
 
 interface HomeCalCell {
   empty: boolean;
@@ -88,12 +90,13 @@ function buildHomeCalendarCells(
   selector: 'app-home',
   templateUrl: './home.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonButton, IonContent, IonIcon],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonIcon],
 })
 export class HomePage implements OnInit {
   readonly auth = inject(AuthService);
   readonly sync = inject(SyncService);
   readonly notifications = inject(NotificationsService);
+  readonly theme = inject(ThemeService);
   private readonly api = inject(ApiClient, { optional: true });
   private readonly outbox = inject(OutboxRepository);
   private readonly shiftsRepo = inject(ShiftsRepository);
@@ -269,9 +272,10 @@ export class HomePage implements OnInit {
 
   verifiedHours(s: ShiftDto): number {
     const a = s.attendance;
-    return a.verificationStatus === 'verified' && a.checkInAt && a.checkOutAt
-      ? Math.max(0, Math.round((Date.parse(a.checkOutAt) - Date.parse(a.checkInAt)) / 360000) / 10)
-      : 0;
+    if (a.verificationStatus !== 'verified' || !a.checkInAt || !a.checkOutAt) return 0;
+    const rawMins = Math.max(0, Math.round((Date.parse(a.checkOutAt) - Date.parse(a.checkInAt)) / 60_000));
+    const creditedMins = rawMins === 540 ? 600 : rawMins;
+    return Math.round((creditedMins / 60) * 10) / 10;
   }
 
   private async loadRoleHomeData(): Promise<void> {
