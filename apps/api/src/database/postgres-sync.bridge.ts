@@ -75,6 +75,43 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Single-row primary-key lookup for a session not yet present in this instance's
+   * in-memory cache (e.g. login handled by a different Vercel serverless instance).
+   */
+  async loadSessionById(sessionId: string): Promise<StoredSessionRecord | null> {
+    if (process.env['NODE_ENV'] === 'test' || !this.dualDb.isConfigured()) {
+      return null;
+    }
+    try {
+      const res = await this.dualDb.query<Record<string, unknown>>(
+        `SELECT id, family_id, user_id, client_id, device_id, refresh_token_hash, used_at, revoked, expires_at, created_at
+         FROM public.sessions WHERE id = $1 LIMIT 1`,
+        [sessionId],
+      );
+      const r = res.rows[0];
+      if (!r) return null;
+      const rec: StoredSessionRecord = {
+        id: String(r['id']),
+        familyId: String(r['family_id']),
+        userId: String(r['user_id']),
+        clientId: r['client_id'] as 'mobile' | 'admin',
+        deviceId: String(r['device_id']),
+        refreshTokenHash: String(r['refresh_token_hash']),
+        usedAt: r['used_at'] ? new Date(String(r['used_at'])).toISOString() : null,
+        revoked: Boolean(r['revoked']),
+        expiresAt: new Date(String(r['expires_at'])).toISOString(),
+      };
+      this.store.sessions.set(rec.id, rec);
+      return rec;
+    } catch (err) {
+      this.logger.warn(
+        `Session lookup fallback failed (${err instanceof Error ? err.message : String(err)}).`,
+      );
+      return null;
+    }
+  }
+
+  /**
    * Re-hydrates operational state from Postgres before handling a serverless request
    * so multiple Vercel instances stay consistent with the latest committed data.
    */

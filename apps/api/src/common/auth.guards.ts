@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { UserProfileDto, UserRole } from '@vits/shared-types';
 import type { Request } from 'express';
 import { InMemoryApiStore } from '../repositories/in-memory.store';
+import { PostgresSyncBridge } from '../database/postgres-sync.bridge';
 import { VitsHttpException } from './api-error';
 import type { ApiConfig } from './config';
 
@@ -44,6 +45,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     @Inject(JwtService) private readonly jwt: JwtService,
     @Inject(InMemoryApiStore) private readonly store: InMemoryApiStore,
+    @Inject(PostgresSyncBridge) private readonly bridge: PostgresSyncBridge,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -64,7 +66,10 @@ export class JwtAuthGuard implements CanActivate {
       throw new VitsHttpException(401, 'AUTH_TOKEN_EXPIRED', 'Access token is invalid or expired.');
     }
 
-    const session = this.store.findSessionById(claims.sid);
+    let session = this.store.findSessionById(claims.sid);
+    if (!session) {
+      session = (await this.bridge.loadSessionById(claims.sid)) ?? undefined;
+    }
     if (!session || session.revoked) {
       throw new VitsHttpException(401, 'AUTH_REFRESH_REVOKED', 'Session has been revoked.');
     }
