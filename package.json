@@ -13,7 +13,7 @@
     "build:mobile": "node tools/run-ng.mjs build mobile",
     "build:admin": "node tools/run-ng.mjs build admin",
     "build:api": "node tools/build-api.mjs",
-    "build:vercel": "node tools/build-api.mjs && node tools/run-ng.mjs build admin",
+    "build:vercel": "node tools/build-vercel.mjs",
     "mobile:set-api": "node tools/set-mobile-api-url.mjs",
     "api:openapi": "node tools/generate-openapi.mjs",
     "db:migrate": "node tools/db-migrate.mjs",

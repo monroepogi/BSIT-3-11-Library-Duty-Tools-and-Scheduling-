@@ -80,4 +80,5 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/shared/messages/messages.page').then((m) => m.MessagesPage),
   },
+  { path: '**', redirectTo: 'login' },
 ];

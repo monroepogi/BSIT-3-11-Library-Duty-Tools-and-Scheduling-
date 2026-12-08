@@ -77,7 +77,7 @@ export class QrScannerService implements QrScannerPort {
       const msg = err instanceof Error ? err.message : String(err);
       onError(
         msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('denied')
-          ? 'Camera permission denied. Enable Camera access in Android App Settings and try again.'
+          ? 'Camera permission denied. Enable Camera access in your device or browser settings and try again.'
           : `Unable to open camera (${msg}). Paste the Student QR JSON payload below.`,
       );
       return false;

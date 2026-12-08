@@ -3,17 +3,39 @@
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm run build:vercel",
-  "outputDirectory": "dist/apps/admin/browser",
+  "outputDirectory": "dist/vercel-public",
   "functions": {
     "api/index.mjs": {
       "maxDuration": 30,
       "includeFiles": "dist/apps/api/vercel.mjs"
     }
   },
+  "redirects": [
+    {
+      "source": "/app",
+      "destination": "/app/",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/app/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/v1/(.*)",
       "destination": "/api/index.mjs"
+    },
+    {
+      "source": "/app/(.*)",
+      "destination": "/app/index.html"
     },
     {
       "source": "/(.*)",
