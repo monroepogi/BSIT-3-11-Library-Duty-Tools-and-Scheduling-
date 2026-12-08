@@ -58,13 +58,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
           <button type="submit" class="admin-btn" style="width: 100%;" [disabled]="loading() || !email.trim() || !password">
             {{ loading() ? 'Signing in...' : 'Sign in to Admin Portal' }}
           </button>
-          <a
-            href="/app/"
-            class="admin-btn secondary"
-            style="width: 100%; margin-top: var(--vits-space-3); text-align: center; display: block; text-decoration: none;"
-          >
-            Student or OIC? Open Mobile Web App
-          </a>
         </form>
       </div>
     </div>
