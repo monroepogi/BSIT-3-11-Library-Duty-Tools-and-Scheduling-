@@ -27,11 +27,9 @@ export class MessagesController {
   ) {}
 
   private canMessage(sender: UserProfileDto, recipient: UserProfileDto): boolean {
-    return (
-      sender.id !== recipient.id &&
-      recipient.active &&
-      (sender.role !== 'student' || recipient.role !== 'student')
-    );
+    if (sender.id === recipient.id || !recipient.active) return false;
+    if (sender.role === 'student' && recipient.role === 'admin') return false;
+    return true;
   }
 
   @Get()

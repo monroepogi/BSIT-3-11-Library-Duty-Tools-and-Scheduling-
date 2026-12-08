@@ -110,6 +110,33 @@
       </div>
     </div>
 
+    @if (auth.role() === 'OIC' && pendingApplications().length > 0) {
+      <div class="vits-card vits-stack">
+        <div class="vits-row">
+          <h3 class="vits-heading">Pending Shift Approvals</h3>
+          <span class="vits-chip warn">{{ pendingApplications().length }}</span>
+        </div>
+        @for (app of pendingApplications(); track app.id) {
+          <div class="vits-row">
+            <div>
+              <strong>{{ app.studentName }}</strong>
+              <div class="vits-muted">
+                {{ app.shiftDate }} · {{ formatHHmm(app.startTime) }}–{{ formatHHmm(app.endTime) }}
+              </div>
+            </div>
+            <div class="vits-row">
+              <ion-button size="small" color="success" [disabled]="busy()" (click)="decideApplication(app, 'approve')">
+                Approve
+              </ion-button>
+              <ion-button size="small" fill="outline" color="danger" [disabled]="busy()" (click)="decideApplication(app, 'reject')">
+                Reject
+              </ion-button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
     @if (dayShifts().length > 0) {
       <div class="vits-batch-card">
         <div class="vits-batch-head">

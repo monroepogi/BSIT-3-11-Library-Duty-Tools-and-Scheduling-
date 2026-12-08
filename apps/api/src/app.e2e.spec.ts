@@ -895,16 +895,15 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
     expect(openRes.body.date.endTime).toBe('17:00');
     expect(openRes.body.date.slotsTotal).toBe(6);
 
-    // First-come, first-served confirmation automatically credits 8am-5pm full-day shifts as 10 hours (600 min)
+    // Booking > 2 days away requires OIC approval first (pending, createdShift: null)
     const appRes = await request(app.getHttpServer())
       .post('/v1/shift-applications')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
       .send({ availableDateId: availId, notes: 'Ready for duty' })
       .expect(201);
     const appId = appRes.body.application.id as string;
-    expect(appRes.body.application.status).toBe('approved');
-    expect(appRes.body.createdShift.shiftDate).toBe(futureWeekday);
-    expect(appRes.body.createdShift.durationMinutes).toBe(600);
+    expect(appRes.body.application.status).toBe('pending');
+    expect(appRes.body.createdShift).toBeNull();
 
     await request(app.getHttpServer())
       .post('/v1/shift-applications')
@@ -912,12 +911,38 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .send({ availableDateId: availId })
       .expect(409);
 
+    const oicAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    // OIC approves the >2-day shift request -> creates scheduled 10-hour (600 min) shift
+    const decideRes = await request(app.getHttpServer())
+      .post(`/v1/shift-applications/${appId}/decide`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ action: 'approve' })
+      .expect(200);
+    const createdShiftId = decideRes.body.createdShift.id as string;
+    expect(decideRes.body.application.status).toBe('approved');
+    expect(decideRes.body.createdShift.shiftDate).toBe(futureWeekday);
+    expect(decideRes.body.createdShift.durationMinutes).toBe(600);
+
+    // OIC cannot sign off a future shift (today only)
+    await request(app.getHttpServer())
+      .post(`/v1/shifts/${createdShiftId}/signoff`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ remarks: 'Early signoff attempt' })
+      .expect(409);
+
     // Student sees confirmed shift in /v1/me/shifts
     const myShiftsRes = await request(app.getHttpServer())
       .get('/v1/me/shifts')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
       .expect(200);
-    expect(myShiftsRes.body.shifts.some((s: { id: string }) => s.id === appRes.body.createdShift.id)).toBe(true);
+    expect(myShiftsRes.body.shifts.some((s: { id: string }) => s.id === createdShiftId)).toBe(true);
 
     // Cancelling >= 2 days before duty succeeds and frees the shift slot
     const cancelRes = await request(app.getHttpServer())
@@ -925,16 +950,21 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
       .expect(200);
     expect(cancelRes.body.application.status).toBe('cancelled');
-    const releasedShift = store.shifts.find((s) => s.id === appRes.body.createdShift.id);
+    const releasedShift = store.shifts.find((s) => s.id === createdShiftId);
     expect(releasedShift?.status).toBe('cancelled');
 
-    // Re-confirm, delete open date as Admin, verify scheduled shift is cancelled, then reopen & re-book
+    // Re-request, approve, delete open date as Admin, verify scheduled shift is removed, then reopen & re-book
     const rebookRes = await request(app.getHttpServer())
       .post('/v1/shift-applications')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
       .send({ availableDateId: availId })
       .expect(201);
-    const shiftToDropId = rebookRes.body.createdShift.id as string;
+    const rebookDecide = await request(app.getHttpServer())
+      .post(`/v1/shift-applications/${rebookRes.body.application.id}/decide`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ action: 'approve' })
+      .expect(200);
+    const shiftToDropId = rebookDecide.body.createdShift.id as string;
 
     await request(app.getHttpServer())
       .delete(`/v1/available-dates/${availId}`)
@@ -948,21 +978,18 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .send({ shiftDate: futureWeekday })
       .expect(201);
     const reopenedId = reopenRes.body.date.id as string;
-    const finalBook = await request(app.getHttpServer())
+    const finalBookReq = await request(app.getHttpServer())
       .post('/v1/shift-applications')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
       .send({ availableDateId: reopenedId })
       .expect(201);
+    const finalBook = await request(app.getHttpServer())
+      .post(`/v1/shift-applications/${finalBookReq.body.application.id}/decide`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ action: 'approve' })
+      .expect(200);
 
     // OIC cannot delete a scheduled date (403) but can edit end time (08:00-17:00) cascading to the shift
-    const oicAuth = (
-      await request(app.getHttpServer())
-        .post('/v1/auth/login')
-        .set('X-Client-Id', 'mobile')
-        .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
-        .expect(200)
-    ).body as AuthTokensResponseDto;
-
     await request(app.getHttpServer())
       .delete(`/v1/available-dates/${reopenedId}`)
       .set('Authorization', `Bearer ${oicAuth.accessToken}`)
@@ -1206,20 +1233,36 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
         .expect(200)
     ).body as AuthTokensResponseDto;
 
+    const adminAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'admin')
+        .send({ email: 'admin@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
     const stuList = await request(app.getHttpServer())
       .get('/v1/messages')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
       .expect(200);
     const contacts = stuList.body.contacts as Array<{ id: string; role: string }>;
     expect(contacts.some((c) => c.role === 'oic')).toBe(true);
-    expect(contacts.some((c) => c.role === 'student')).toBe(false);
+    expect(contacts.some((c) => c.role === 'student')).toBe(true);
+    expect(contacts.some((c) => c.role === 'admin')).toBe(false);
 
-    // Student cannot message another student
+    // Student cannot message admin
     await request(app.getHttpServer())
       .post('/v1/messages')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
-      .send({ to: 'usr-student-liam', text: 'Hi Liam' })
+      .send({ to: 'usr-admin-elena', text: 'Hi Admin' })
       .expect(403);
+
+    // Student CAN message another student and an OIC
+    await request(app.getHttpServer())
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ to: 'usr-student-liam', text: 'Hi Liam, swap check?' })
+      .expect(201);
 
     // Student sends a message to OIC -> OIC sees it
     const sendRes = await request(app.getHttpServer())
@@ -1228,6 +1271,31 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .send({ to: 'usr-oic-carlo', text: 'Good morning OIC Carlo, arriving on time.' })
       .expect(201);
     expect(sendRes.body.message.to).toBe('usr-oic-carlo');
+
+    // OIC -> Admin and Admin -> Student are allowed
+    await request(app.getHttpServer())
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ to: 'usr-admin-elena', text: 'Shift roster updated.' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ to: 'usr-student-maria', text: 'Schedule approved.' })
+      .expect(201);
+
+    // Swap partner search: students require exact full name; OIC/admin can search partially
+    const partialStu = await request(app.getHttpServer())
+      .get('/v1/requests/swap-partners?q=Liam')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(partialStu.body.partners).toHaveLength(0);
+
+    const exactStu = await request(app.getHttpServer())
+      .get('/v1/requests/swap-partners?q=Liam%20Villanueva')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(exactStu.body.partners.some((p: { id: string }) => p.id === 'usr-student-liam')).toBe(true);
 
     const oicList = await request(app.getHttpServer())
       .get('/v1/messages')

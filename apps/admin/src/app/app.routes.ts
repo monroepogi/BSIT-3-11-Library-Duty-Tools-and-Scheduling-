@@ -46,6 +46,11 @@ export const routes: Routes = [
           import('./features/requests/requests.page').then((m) => m.RequestsPage),
       },
       {
+        path: 'messages',
+        loadComponent: () =>
+          import('./features/messages/messages.page').then((m) => m.AdminMessagesPage),
+      },
+      {
         path: 'sync-audit',
         loadComponent: () =>
           import('./features/sync-audit/sync-audit.page').then((m) => m.SyncAuditPage),

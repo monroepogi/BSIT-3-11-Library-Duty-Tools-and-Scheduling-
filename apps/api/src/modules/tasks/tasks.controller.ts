@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { ShiftDto, TaskCategory, TaskDto, TaskStatus, UserProfileDto } from '@vits/shared-types';
+import { getLibraryDateString, type ShiftDto, type TaskCategory, type TaskDto, type TaskStatus, type UserProfileDto } from '@vits/shared-types';
 import { IsIn, IsOptional, IsString, MinLength } from 'class-validator';
 import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
 import { VitsHttpException } from '../../common/api-error';
@@ -163,6 +163,14 @@ export class TasksController {
     }
     if (shift.signedOffAt) {
       throw new VitsHttpException(409, 'SHIFT_ALREADY_SIGNED_OFF', 'Shift has already been signed off.');
+    }
+    const todayIso = getLibraryDateString(new Date(), this.store.config.libraryTimezone);
+    if (shift.shiftDate !== todayIso) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        'OIC can only sign off shifts scheduled for today.',
+      );
     }
 
     shift.status = 'completed';

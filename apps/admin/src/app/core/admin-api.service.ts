@@ -509,4 +509,28 @@ export class AdminApiService {
       >(`/shift-applications/${id}/decide`, dto, { endpointGroup: 'roster' }),
     );
   }
+
+  getMessages(): Promise<{
+    contacts: Array<{ id: string; name: string; role: string; universityId: string }>;
+    messages: Array<{ id: string; from: string; to: string; text: string; createdAt: string }>;
+  }> {
+    return firstValueFrom(
+      this.api.get<{
+        contacts: Array<{ id: string; name: string; role: string; universityId: string }>;
+        messages: Array<{ id: string; from: string; to: string; text: string; createdAt: string }>;
+      }>('/messages', { endpointGroup: 'identity' }),
+    );
+  }
+
+  sendMessage(
+    to: string,
+    text: string,
+  ): Promise<{ message: { id: string; from: string; to: string; text: string; createdAt: string } }> {
+    return firstValueFrom(
+      this.api.post<
+        { to: string; text: string },
+        { message: { id: string; from: string; to: string; text: string; createdAt: string } }
+      >('/messages', { to, text }, { endpointGroup: 'identity' }),
+    );
+  }
 }

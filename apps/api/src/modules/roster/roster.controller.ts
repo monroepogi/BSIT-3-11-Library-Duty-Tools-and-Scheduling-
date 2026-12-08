@@ -380,7 +380,7 @@ export class RosterController {
   async createShiftApplication(
     @CurrentUser() user: UserProfileDto,
     @Body() body: CreateShiftApplicationDto,
-  ): Promise<{ application: ShiftApplicationDto; createdShift: ShiftDto }> {
+  ): Promise<{ application: ShiftApplicationDto; createdShift: ShiftDto | null }> {
     const avail = this.store.availableShiftDates.find((d) => d.id === body.availableDateId);
     if (!avail) {
       throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Available shift date not found.');
@@ -392,6 +392,12 @@ export class RosterController {
     if (avail.status !== 'open') {
       throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'This shift date is closed for requests.');
     }
+
+    const daysUntilShift = Math.floor(
+      (new Date(`${avail.shiftDate}T00:00:00Z`).getTime() - new Date(`${todayIso}T00:00:00Z`).getTime()) /
+        86_400_000,
+    );
+    const requiresOicApproval = daysUntilShift > 2;
 
     const approvedCount = this.countApprovedApplications(avail.id);
     if (approvedCount >= avail.slotsTotal) {
@@ -426,7 +432,7 @@ export class RosterController {
       );
     }
 
-    // Enforce Figma 20-hour semester duty cap (1200 min)
+    // Enforce 20-hour semester duty cap (1200 min) across rendered, upcoming, and pending shifts
     const capMinutes = (this.store.hourCap?.semesterMaxHours || 20) * 60;
     const storedUser = this.store.findUserById(user.id)?.profile;
     const renderedMinutes =
@@ -442,8 +448,16 @@ export class RosterController {
           (s.status === 'scheduled' || s.status === 'in_progress'),
       )
       .reduce((acc, s) => acc + s.durationMinutes, 0);
+    const pendingMinutes = this.store.shiftApplications
+      .filter(
+        (a) =>
+          a.studentUserId === user.id &&
+          a.semesterId === avail.semesterId &&
+          a.status === 'pending',
+      )
+      .reduce((acc, a) => acc + computeDutyDurationMinutes(a.startTime, a.endTime), 0);
     const durationMinutes = computeDutyDurationMinutes(avail.startTime, avail.endTime);
-    if (renderedMinutes + upcomingMinutes + durationMinutes > capMinutes) {
+    if (renderedMinutes + upcomingMinutes + pendingMinutes + durationMinutes > capMinutes) {
       throw new VitsHttpException(
         409,
         'CONFLICT_STATE_TRANSITION',
@@ -453,6 +467,60 @@ export class RosterController {
 
     const now = new Date().toISOString();
     const sec = this.store.sections.find((s) => s.id === avail.sectionId);
+
+    if (requiresOicApproval) {
+      const application: ShiftApplicationDto = {
+        id: `app-${randomUUID().slice(0, 10)}`,
+        availableDateId: avail.id,
+        semesterId: avail.semesterId,
+        sectionId: avail.sectionId,
+        sectionName: avail.sectionName,
+        shiftDate: avail.shiftDate,
+        startTime: avail.startTime,
+        endTime: avail.endTime,
+        studentUserId: user.id,
+        studentName: user.fullName,
+        studentUniversityId: user.universityId,
+        notes: body.notes?.trim() || null,
+        status: 'pending',
+        decidedBy: null,
+        decidedAt: null,
+        decisionRemarks: null,
+        shiftId: null,
+        createdAt: now,
+      };
+
+      this.store.shiftApplications.unshift(application);
+      this.store.persistence.persistShiftApplication(application);
+      this.store.appendAudit(
+        user,
+        'REQUEST_AVAILABLE_SHIFT',
+        'shift_application',
+        application.id,
+        `${avail.shiftDate} (${avail.startTime}-${avail.endTime}) pending OIC approval (>2 days ahead)`,
+      );
+
+      await this.notifications.notifyUser(
+        user.id,
+        'Shift Request Pending OIC Approval',
+        `Your request for PLV CEIT Library duty on ${avail.shiftDate} (${avail.startTime}–${avail.endTime}) has been sent to an OIC for approval.`,
+        { type: 'shift_application_pending', applicationId: application.id },
+      );
+
+      for (const u of this.store.users) {
+        if (u.profile.role === 'oic' && u.profile.active) {
+          void this.notifications.notifyUser(
+            u.profile.id,
+            'New Shift Approval Request',
+            `${user.fullName} requested library duty on ${avail.shiftDate} (${avail.startTime}–${avail.endTime}).`,
+            { type: 'shift_application_pending', applicationId: application.id },
+          );
+        }
+      }
+
+      return { application, createdShift: null };
+    }
+
     const createdShift: ShiftDto = {
       id: `shf-${randomUUID().slice(0, 10)}`,
       semesterId: avail.semesterId,

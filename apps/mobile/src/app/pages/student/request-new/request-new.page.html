@@ -24,11 +24,39 @@
     </ion-select>
 
     @if (kind === 'Swap') {
-      <ion-select label="Swap with student" label-placement="floating" fill="outline" placeholder="Select colleague" [(ngModel)]="targetUserId">
-        @for (c of colleagueOptions(); track c.id) {
-          <ion-select-option [value]="c.id">{{ c.name }}</ion-select-option>
-        }
-      </ion-select>
+      <ion-input
+        label="Search student's exact full name"
+        label-placement="floating"
+        fill="outline"
+        placeholder="Type student exact full name"
+        [ngModel]="partnerSearch()"
+        (ngModelChange)="searchPartners($event)"
+      ></ion-input>
+      <div class="vits-muted">
+        Enter the exact full name of the student you want to swap with so they appear below.
+      </div>
+      @if (matchedPartners().length > 0) {
+        <div class="vits-row">
+          @for (c of matchedPartners(); track c.id) {
+            <ion-button
+              size="small"
+              [fill]="targetUserId === c.id ? 'solid' : 'outline'"
+              (click)="selectPartner(c)"
+            >
+              {{ c.name }}
+            </ion-button>
+          }
+        </div>
+      } @else if (partnerSearch().trim() && !partnerSearchBusy()) {
+        <div class="vits-muted">No matching active student found for that exact name.</div>
+      }
+      @if (colleagueOptions().length > 0) {
+        <ion-select label="Swap with student" label-placement="floating" fill="outline" placeholder="Select colleague" [(ngModel)]="targetUserId">
+          @for (c of colleagueOptions(); track c.id) {
+            <ion-select-option [value]="c.id">{{ c.name }}</ion-select-option>
+          }
+        </ion-select>
+      }
     } @else {
       <ion-select label="Leave Type" label-placement="floating" fill="outline" [(ngModel)]="leaveType">
         <ion-select-option value="academic">Academic</ion-select-option>
@@ -54,7 +82,11 @@
       }
     }
 
-    <ion-button expand="block" [disabled]="!selectedShift || !reason.trim()" (click)="submit()">
+    <ion-button
+      expand="block"
+      [disabled]="!selectedShift || !reason.trim() || (kind === 'Swap' && !targetUserId)"
+      (click)="submit()"
+    >
       Submit request
     </ion-button>
   </div>

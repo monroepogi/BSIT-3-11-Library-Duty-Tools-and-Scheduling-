@@ -7,6 +7,7 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonInput,
   IonLabel,
   IonSegment,
   IonSegmentButton,
@@ -52,6 +53,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
     IonSegment,
     IonSegmentButton,
     IonLabel,
+    IonInput,
     IonSelect,
     IonSelectOption,
     IonTextarea,
@@ -76,24 +78,72 @@ export class RequestNewPage {
       .filter((s) => s.userId === uid && s.status === 'scheduled');
   });
 
+  readonly partnerSearch = signal('');
+  readonly matchedPartners = signal<Array<{ id: string; name: string; universityId?: string }>>([]);
+  readonly partnerSearchBusy = signal(false);
+
   readonly colleagueOptions = computed(() => {
-    const uid = this.auth.currentUser()?.id;
-    const defaults = [
-      { id: 'usr-student-maria', name: 'Maria Santos' },
-      { id: 'usr-student-liam', name: 'Liam Villanueva' },
-      { id: 'usr-student-sofia', name: 'Sofia Navarro' },
-    ];
-    return defaults.filter((c) => c.id !== uid);
+    const matches = this.matchedPartners();
+    const selectedId = this.targetUserId;
+    if (selectedId && !matches.some((m) => m.id === selectedId) && this.selectedPartnerLabel) {
+      return [{ id: selectedId, name: this.selectedPartnerLabel }, ...matches];
+    }
+    return matches;
   });
 
   kind: 'Swap' | 'Leave' = 'Swap';
   selectedShift = '';
   targetUserId = '';
+  private selectedPartnerLabel = '';
   leaveType: LeaveType = 'academic';
   reason = '';
   fileName = '';
   readonly attachmentError = signal<string | null>(null);
   private uploadedAttachment: AttachmentMetaDto | null = null;
+
+  async searchPartners(query: string): Promise<void> {
+    this.partnerSearch.set(query);
+    const trimmed = query.trim();
+    if (!trimmed) {
+      this.matchedPartners.set([]);
+      return;
+    }
+    if (!this.connectivity.isOnline()) {
+      const uid = this.auth.currentUser()?.id;
+      const lower = trimmed.toLowerCase();
+      const map = new Map<string, { id: string; name: string }>();
+      for (const s of this.shiftsRepo.shifts()) {
+        if (s.userId && s.userId !== uid && s.userFullName.trim().toLowerCase() === lower) {
+          map.set(s.userId, { id: s.userId, name: s.userFullName });
+        }
+      }
+      this.matchedPartners.set(Array.from(map.values()));
+      return;
+    }
+    this.partnerSearchBusy.set(true);
+    try {
+      const res = await firstValueFrom(
+        this.api.get<{ partners: Array<{ id: string; name: string; universityId: string }> }>(
+          '/requests/swap-partners',
+          { endpointGroup: 'requests', params: { q: trimmed } },
+        ),
+      );
+      this.matchedPartners.set(res.partners);
+      if (res.partners.length === 1) {
+        this.targetUserId = res.partners[0].id;
+        this.selectedPartnerLabel = res.partners[0].name;
+      }
+    } catch {
+      this.matchedPartners.set([]);
+    } finally {
+      this.partnerSearchBusy.set(false);
+    }
+  }
+
+  selectPartner(p: { id: string; name: string }): void {
+    this.targetUserId = p.id;
+    this.selectedPartnerLabel = p.name;
+  }
 
   async onFile(ev: Event): Promise<void> {
     this.attachmentError.set(null);
@@ -161,9 +211,7 @@ export class RequestNewPage {
 
     const now = new Date().toISOString();
     if (this.kind === 'Swap') {
-      const colleague =
-        this.colleagueOptions().find((c) => c.id === this.targetUserId) ??
-        this.colleagueOptions()[0];
+      const colleague = this.colleagueOptions().find((c) => c.id === this.targetUserId);
       if (!colleague) return;
 
       const id = `swp-${crypto.randomUUID().slice(0, 8)}`;

@@ -17,6 +17,9 @@ import {
   getLibraryDateString,
   type AvailableShiftDateDto,
   type CreateAvailableShiftDateDto,
+  type DecideShiftApplicationDto,
+  type ShiftApplicationDto,
+  type ShiftDto,
   type UpdateAvailableShiftDateDto,
 } from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
@@ -93,6 +96,7 @@ export class RosterPage implements OnInit {
   private readonly nav = inject(NavController);
 
   readonly availableDates = signal<AvailableShiftDateDto[]>([]);
+  readonly pendingApplications = signal<ShiftApplicationDto[]>([]);
   readonly busy = signal(false);
   readonly feedback = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
@@ -199,8 +203,40 @@ export class RosterPage implements OnInit {
       if (sel?.endTime) {
         this.editEndTime = sel.endTime;
       }
+      if (this.auth.role() === 'OIC') {
+        const appRes = await firstValueFrom(
+          this.api.get<{ applications: ShiftApplicationDto[] }>('/shift-applications?status=pending', {
+            endpointGroup: 'roster',
+          }),
+        );
+        this.pendingApplications.set(appRes.applications);
+      }
     } catch {
       // Offline / cache fallback silently preserves roster view
+    }
+  }
+
+  async decideApplication(app: ShiftApplicationDto, action: 'approve' | 'reject'): Promise<void> {
+    this.busy.set(true);
+    this.errorMsg.set(null);
+    this.feedback.set(null);
+    try {
+      await firstValueFrom(
+        this.api.post<
+          DecideShiftApplicationDto,
+          { application: ShiftApplicationDto; createdShift: ShiftDto | null }
+        >(`/shift-applications/${app.id}/decide`, { action }, { endpointGroup: 'roster' }),
+      );
+      this.feedback.set(
+        action === 'approve'
+          ? `Approved ${app.studentName} for ${app.shiftDate}.`
+          : `Declined ${app.studentName} for ${app.shiftDate}.`,
+      );
+      await Promise.all([this.loadAvailableDates(), this.sync.syncNow(true).catch(() => undefined)]);
+    } catch (err) {
+      this.errorMsg.set(err instanceof Error ? err.message : 'Unable to process application.');
+    } finally {
+      this.busy.set(false);
     }
   }
 

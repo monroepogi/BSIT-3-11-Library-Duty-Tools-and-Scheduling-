@@ -444,7 +444,16 @@
         <p>{{ formatHHmm(sel.startTime) }} – {{ formatHHmm(sel.endTime) }} · {{ sel.slotsTotal - sel.slotsTaken }} slots remaining</p>
         <div class="capacity-meter"><i [style.width.%]="sel.slotsTotal ? (100 * sel.slotsTaken) / sel.slotsTotal : 0"></i></div>
         <small>{{ sel.slotsTaken }} of {{ sel.slotsTotal }} slots taken</small>
-        @if (sel.myApplicationStatus === 'approved' || sel.myApplicationStatus === 'pending') {
+        @if (sel.myApplicationStatus === 'pending') {
+          <p>Pending OIC approval for this date.</p>
+          @if (sel.myApplicationId && !isCancelLocked(sel.shiftDate)) {
+            <button type="button" class="sw-outline" [disabled]="scheduleBusy()" (click)="cancelApplication(sel.myApplicationId)">
+              Cancel Request
+            </button>
+          } @else if (isCancelLocked(sel.shiftDate)) {
+            <span class="vits-chip warn">Locked (&lt;2d)</span>
+          }
+        } @else if (sel.myApplicationStatus === 'approved') {
           <p>Schedule confirmed for this date.</p>
           @if (sel.myApplicationId && !isCancelLocked(sel.shiftDate)) {
             <button type="button" class="sw-outline" [disabled]="scheduleBusy()" (click)="cancelApplication(sel.myApplicationId)">
@@ -455,7 +464,13 @@
           }
         } @else if (sel.status === 'open' && sel.slotsTaken < sel.slotsTotal) {
           <button type="button" class="sw-primary" [disabled]="scheduleBusy() || auth.isOffline()" (click)="requestShift(sel)">
-            {{ scheduleBusy() ? 'Confirming…' : 'Confirm Schedule' }}
+            {{
+              scheduleBusy()
+                ? 'Submitting…'
+                : isMoreThanTwoDaysAway(sel.shiftDate)
+                  ? 'Request Schedule (OIC Approval)'
+                  : 'Confirm Schedule'
+            }}
           </button>
         } @else {
           <p>This date is unavailable.</p>

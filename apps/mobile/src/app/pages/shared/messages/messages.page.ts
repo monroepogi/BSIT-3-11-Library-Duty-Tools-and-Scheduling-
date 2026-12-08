@@ -67,10 +67,36 @@ interface Message {
 
       <div class="vits-page vits-stack">
         <div class="vits-card vits-stack">
+          <label class="vits-msg-label" for="vits-msg-search">Search Recipient</label>
+          <input
+            id="vits-msg-search"
+            type="search"
+            class="vits-msg-input"
+            [(ngModel)]="recipientSearch"
+            [placeholder]="auth.role() === 'STUDENT' ? 'Type student exact full name or search OIC…' : 'Search name, role, or ID…'"
+          />
+          @if (auth.role() === 'STUDENT') {
+            <small class="vits-muted">
+              Students must enter another student’s exact full name for them to appear. OICs appear normally.
+            </small>
+          }
+          @if (recipientSearch.trim() && visibleContacts.length > 0) {
+            <div class="vits-row">
+              @for (c of visibleContacts.slice(0, 6); track c.id) {
+                <ion-button
+                  size="small"
+                  [fill]="selected === c.id ? 'solid' : 'outline'"
+                  (click)="selected = c.id"
+                >
+                  {{ c.name }} · {{ c.role.toUpperCase() }}
+                </ion-button>
+              }
+            </div>
+          }
           <label class="vits-msg-label" for="vits-msg-contact">Conversation</label>
           <select id="vits-msg-contact" class="vits-msg-select" [(ngModel)]="selected">
             <option value="">Choose a contact</option>
-            @for (c of contacts; track c.id) {
+            @for (c of visibleContacts; track c.id) {
               <option [value]="c.id">{{ c.name }} · {{ c.role.toUpperCase() }}</option>
             }
           </select>
@@ -162,11 +188,30 @@ export class MessagesPage implements OnDestroy {
 
   contacts: Contact[] = [];
   messages: Message[] = [];
+  recipientSearch = '';
   selected = '';
   draft = '';
   error = '';
   busy = false;
   private timer?: ReturnType<typeof setInterval>;
+
+  get visibleContacts(): Contact[] {
+    const q = this.recipientSearch.trim().toLowerCase();
+    const isStudent = this.auth.role() === 'STUDENT';
+    return this.contacts.filter((c) => {
+      if (isStudent && c.role === 'admin') return false;
+      if (c.id === this.selected) return true;
+      if (isStudent && c.role === 'student') {
+        return q.length > 0 && c.name.trim().toLowerCase() === q;
+      }
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.role.toLowerCase().includes(q) ||
+        (c.universityId ?? '').toLowerCase().includes(q)
+      );
+    });
+  }
 
   get thread(): Message[] {
     if (!this.selected) return [];

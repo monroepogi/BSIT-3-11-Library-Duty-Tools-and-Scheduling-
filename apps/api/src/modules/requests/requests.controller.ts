@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -62,6 +63,32 @@ export class RequestsService {
     existing.add(clean);
     this.store.pushTokens.set(userId, existing);
     return { registered: true };
+  }
+
+  findSwapPartners(
+    q: string | undefined,
+    actor: UserProfileDto,
+  ): Array<{ id: string; name: string; universityId: string }> {
+    const query = (q ?? '').trim().toLowerCase();
+    const students = this.store.users
+      .map((u) => u.profile)
+      .filter((p) => p.role === 'student' && p.active && p.id !== actor.id);
+
+    if (actor.role === 'student') {
+      if (!query) return [];
+      return students
+        .filter((p) => p.fullName.trim().toLowerCase() === query)
+        .map((p) => ({ id: p.id, name: p.fullName, universityId: p.universityId }));
+    }
+
+    return students
+      .filter(
+        (p) =>
+          !query ||
+          p.fullName.toLowerCase().includes(query) ||
+          p.universityId.toLowerCase().includes(query),
+      )
+      .map((p) => ({ id: p.id, name: p.fullName, universityId: p.universityId }));
   }
 
   createSwapRequest(dto: CreateSwapRequestDto, actor: UserProfileDto): SwapRequestDto {
@@ -595,6 +622,15 @@ export class RequestsController {
   @Roles('student')
   createLeave(@Body() body: CreateLeaveRequestDto, @CurrentUser() user: UserProfileDto): LeaveRequestDto {
     return this.requests.createLeaveRequest(body, user);
+  }
+
+  @Get('requests/swap-partners')
+  @Roles('student', 'oic', 'admin')
+  swapPartners(
+    @Query('q') q: string | undefined,
+    @CurrentUser() user: UserProfileDto,
+  ): { partners: Array<{ id: string; name: string; universityId: string }> } {
+    return { partners: this.requests.findSwapPartners(q, user) };
   }
 
   @Get('requests/mine')

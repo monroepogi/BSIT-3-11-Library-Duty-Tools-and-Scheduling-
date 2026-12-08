@@ -130,6 +130,7 @@ export class AdminShellComponent {
     { label: 'Semesters', path: '/semesters', section: 'management' },
     { label: 'Schedule', path: '/schedule', section: 'management' },
     { label: 'Requests', path: '/requests', section: 'management' },
+    { label: 'Messages', path: '/messages', section: 'management' },
     { label: 'Sync Audit', path: '/sync-audit', section: 'compliance' },
     { label: 'Discrepancies', path: '/discrepancies', section: 'compliance' },
     { label: 'Reports', path: '/reports', section: 'compliance' },

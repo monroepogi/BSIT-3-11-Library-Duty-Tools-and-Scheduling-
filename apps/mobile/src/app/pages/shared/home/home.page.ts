@@ -355,6 +355,12 @@ export class HomePage implements OnInit {
     return Math.floor((shiftMs - todayMs) / 86_400_000) < 2;
   }
 
+  isMoreThanTwoDaysAway(shiftDate: string): boolean {
+    const todayMs = new Date(`${this.todayIso}T00:00:00Z`).getTime();
+    const shiftMs = new Date(`${shiftDate}T00:00:00Z`).getTime();
+    return Math.floor((shiftMs - todayMs) / 86_400_000) > 2;
+  }
+
   matchingApplicationForShift(shiftDate: string): AvailableShiftDateDto | null {
     return (
       this.availableDates().find(
@@ -369,7 +375,7 @@ export class HomePage implements OnInit {
     this.scheduleError.set(null);
     this.scheduleFeedback.set(null);
     try {
-      await firstValueFrom(
+      const res = await firstValueFrom(
         this.api.post<CreateShiftApplicationDto, { application: ShiftApplicationDto }>(
           '/shift-applications',
           { availableDateId: dateItem.id },
@@ -378,7 +384,9 @@ export class HomePage implements OnInit {
       );
       this.dateSheet.set(false);
       this.scheduleFeedback.set(
-        `Schedule confirmed for ${dateItem.shiftDate} (${this.formatHHmm(dateItem.startTime)} – ${this.formatHHmm(dateItem.endTime)}) and added to Home.`,
+        res.application.status === 'pending'
+          ? `Request submitted for ${dateItem.shiftDate}. Waiting for OIC approval.`
+          : `Schedule confirmed for ${dateItem.shiftDate} (${this.formatHHmm(dateItem.startTime)} – ${this.formatHHmm(dateItem.endTime)}) and added to Home.`,
       );
       await Promise.all([this.loadAvailableDates(), this.sync.syncNow().catch(() => undefined)]);
     } catch (err) {

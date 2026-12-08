@@ -264,6 +264,15 @@ export class SyncEngineService {
           reason: 'Shift was already signed off.',
         };
       }
+      const todayIso = getLibraryDateString(new Date(serverNowMs), this.store.config.libraryTimezone);
+      if (shift.shiftDate !== todayIso) {
+        return {
+          opId: op.opId,
+          status: 'rejected',
+          code: 'CONFLICT_STATE_TRANSITION',
+          reason: 'OIC can only sign off shifts scheduled for today.',
+        };
+      }
       shift.status = 'completed';
       shift.signedOffBy = user.fullName;
       shift.signedOffAt = new Date(serverNowMs).toISOString();

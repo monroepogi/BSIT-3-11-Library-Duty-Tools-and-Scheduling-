@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { getLibraryDateString } from '@vits/shared-types';
 import {
   IonBackButton,
   IonButton,
@@ -39,10 +40,18 @@ export class ShiftDetailPage {
     void this.nav.navigateForward('/request-new');
   }
 
+  isShiftToday(shiftDate: string): boolean {
+    return shiftDate === getLibraryDateString(new Date(), 'Asia/Manila');
+  }
+
   async signoffShift(): Promise<void> {
     const s = this.shift();
     const user = this.auth.currentUser();
     if (!s || !user) return;
+    if (!this.isShiftToday(s.shiftDate)) {
+      await this.auth.notify("OIC can only sign off shifts scheduled for today's date.");
+      return;
+    }
     await this.shiftsRepo.applyLocalSignoff(s.id, user.fullName, 'Signed off by OIC.');
     await this.outbox.enqueue({
       entityType: 'shift',
