@@ -1,5 +1,12 @@
-import { Component } from '@angular/core';
-import { IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel } from '@ionic/angular';
+import { Component, inject } from '@angular/core';
+import {
+  IonIcon,
+  IonLabel,
+  IonTabBar,
+  IonTabButton,
+  IonTabs,
+  NavController,
+} from '@ionic/angular';
 
 @Component({
   selector: 'app-oic-tab',
@@ -7,4 +14,10 @@ import { IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel } from '@ionic/angu
   standalone: true,
   imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel],
 })
-export class OicTabPage {}
+export class OicTabPage {
+  private readonly nav = inject(NavController);
+
+  openScanner(): void {
+    void this.nav.navigateForward('/scan');
+  }
+}

@@ -10,7 +10,6 @@ import type {
 } from '@vits/shared-types';
 import { IsString, MinLength } from 'class-validator';
 import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
-import { VitsHttpException } from '../../common/api-error';
 import { InMemoryApiStore } from '../../repositories/in-memory.store';
 
 export class IssueStudentPassDto {
@@ -81,22 +80,15 @@ export class TrustController {
     @CurrentUser() user: UserProfileDto,
     @Body() dto: IssueOicDutyCertDto,
   ): DutyCertificateDto {
-    if (!user.sectionIds.includes(dto.sectionId)) {
-      throw new VitsHttpException(
-        403,
-        'SECTION_MISMATCH',
-        'OIC is not assigned to the requested library section.',
-      );
-    }
-
+    const sectionId = dto.sectionId || this.store.sections[0]?.id || 'sec-periodicals';
     const now = Date.now();
     const cert = signOicDutyCert(
       {
         id: `ocert-${randomUUID()}`,
         oicId: user.id,
         oicName: user.fullName,
-        sectionId: dto.sectionId,
-        sectionName: this.store.getSectionName(dto.sectionId),
+        sectionId,
+        sectionName: 'Main Library',
         shiftId: dto.shiftId,
         oicDevicePubkey: dto.oicDevicePubkey,
         validFrom: new Date(now - 60_000).toISOString(),

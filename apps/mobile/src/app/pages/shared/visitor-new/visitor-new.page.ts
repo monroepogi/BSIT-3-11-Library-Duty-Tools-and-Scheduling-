@@ -55,9 +55,19 @@ export class VisitorNewPage {
   idNumber = '';
   detail = '';
 
+  onIdNumberInput(ev: Event): void {
+    const raw = String((ev as CustomEvent<{ value?: string }>).detail?.value ?? this.idNumber ?? '');
+    const clean = raw.replace(/[^0-9-]/g, '');
+    this.idNumber = clean;
+    const target = ev.target as { value?: string } | null;
+    if (target && target.value !== clean) {
+      target.value = clean;
+    }
+  }
+
   get detailLabel(): string {
     return this.kind === 'Paper'
-      ? 'Paper title & reference code'
+      ? 'Book / Thesis title & ref code'
       : this.kind === 'Baggage'
         ? 'Locker / claim tag'
         : 'Purpose of visit';
@@ -70,6 +80,8 @@ export class VisitorNewPage {
     const sectionName = user.sectionNames[0] ?? 'Periodicals & Serials';
     const now = new Date().toISOString();
     const today = getLibraryDateString(new Date(), 'Asia/Manila');
+    const cleanIdNumber = this.idNumber.replace(/[^0-9-]/g, '').trim();
+    this.idNumber = cleanIdNumber;
 
     if (this.kind === 'Visitor') {
       const id = `vis-${crypto.randomUUID().slice(0, 8)}`;
@@ -80,7 +92,7 @@ export class VisitorNewPage {
         recordedByUserId: user.id,
         recordedByName: user.fullName,
         visitorName: this.name.trim(),
-        visitorIdNumber: this.idNumber.trim() || null,
+        visitorIdNumber: cleanIdNumber || null,
         affiliation: 'university_student',
         collegeOrOrg: null,
         purpose: this.detail.trim(),
@@ -116,7 +128,7 @@ export class VisitorNewPage {
         sectionName,
         visitorLogId: null,
         ownerName: this.name.trim(),
-        ownerIdNumber: this.idNumber.trim() || 'N/A',
+        ownerIdNumber: cleanIdNumber || 'N/A',
         lockerOrClaimTag: this.detail.trim(),
         itemDescription: null,
         status: 'deposited',
@@ -156,7 +168,7 @@ export class VisitorNewPage {
         paperAuthors: null,
         paperType: 'thesis',
         borrowerName: this.name.trim(),
-        borrowerIdNumber: this.idNumber.trim() || 'N/A',
+        borrowerIdNumber: cleanIdNumber || 'N/A',
         borrowerDepartment: null,
         collateralIdType: null,
         status: 'borrowed',

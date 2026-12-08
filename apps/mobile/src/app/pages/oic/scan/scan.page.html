@@ -1,7 +1,7 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
     <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
-    <ion-title>Scan Student QR</ion-title>
+    <ion-title>Scan student QR</ion-title>
   </ion-toolbar>
 </ion-header>
 
@@ -12,41 +12,59 @@
       <ion-segment-button value="OUT"><ion-label>Time-Out</ion-label></ion-segment-button>
     </ion-segment>
 
-    <div class="vits-camera">
-      <div class="vits-frame"></div>
-      <span>Point camera at Student's Duty QR ({{ mode === 'IN' ? 'Time-In' : 'Time-Out' }})</span>
-      @if (scanner.nativeCameraAvailable) {
-        <ion-button size="small" (click)="openCamera()">Open Camera Scanner</ion-button>
-      }
+    <div class="vits-card vits-row">
+      <div style="flex: 1; min-width: 0;">
+        <ion-input
+          label="Attendance Time"
+          label-placement="stacked"
+          type="time"
+          fill="outline"
+          [(ngModel)]="customTime"
+        ></ion-input>
+      </div>
+      <ion-button fill="outline" size="small" (click)="resetTimeToNow()">Now</ion-button>
     </div>
 
     @if (error()) {
       <div class="vits-banner bad" role="alert">{{ error() }}</div>
     }
-    @if (statusMessage()) {
-      <div class="vits-banner duty" role="status">{{ statusMessage() }}</div>
-    }
 
-    <ion-textarea
-      label="Scanned / Copied Student QR Payload"
-      label-placement="floating"
-      fill="outline"
-      [rows]="4"
-      [(ngModel)]="pastedPayload"
-      placeholder="Paste copied JSON from Student My Duty QR..."
-    ></ion-textarea>
+    <div class="vits-camera">
+      <video #cameraVideo class="vits-camera-video" [hidden]="!cameraActive()" playsinline muted autoplay></video>
+      <div class="vits-camera-overlay">
+        <div class="vits-frame"></div>
+        <span>Align student {{ mode === 'IN' ? 'Time-In' : 'Time-Out' }} QR</span>
+        @if (scanner.liveCameraSupported || scanner.nativeCameraAvailable) {
+          <ion-button size="small" [color]="cameraActive() ? 'danger' : 'primary'" [disabled]="busy()" (click)="openCamera()">
+            <ion-icon slot="start" [name]="cameraActive() ? 'close-outline' : 'camera-outline'"></ion-icon>
+            {{ cameraActive() ? 'Stop Camera' : 'Start Camera' }}
+          </ion-button>
+        }
+      </div>
+    </div>
 
-    <ion-button
-      expand="block"
-      [color]="mode === 'OUT' ? 'danger' : 'primary'"
-      [disabled]="!pastedPayload.trim()"
-      (click)="verifyAndRecord()"
-    >
-      <ion-icon slot="start" name="checkmark-circle-outline"></ion-icon>
-      Verify & Record {{ mode === 'IN' ? 'Time-In' : 'Time-Out' }}
+    <ion-button fill="outline" expand="block" [disabled]="busy()" (click)="toggleManual()">
+      {{ showManual() ? 'Hide Manual Entry' : 'Manual QR Entry' }}
     </ion-button>
-    <p class="vits-muted">
-      Verifies Ed25519 Student & server signatures 100% offline, co-signs receipt, and queues in Outbox.
-    </p>
+
+    @if (showManual()) {
+      <ion-textarea
+        label="QR JSON Payload"
+        label-placement="floating"
+        fill="outline"
+        [rows]="4"
+        [(ngModel)]="pastedPayload"
+        placeholder="Paste Student Duty QR JSON..."
+      ></ion-textarea>
+      <ion-button
+        expand="block"
+        [color]="mode === 'OUT' ? 'danger' : 'primary'"
+        [disabled]="busy() || !pastedPayload.trim()"
+        (click)="verifyAndRecord()"
+      >
+        <ion-icon slot="start" name="checkmark-circle-outline"></ion-icon>
+        {{ busy() ? 'Recording...' : 'Verify & Record ' + (mode === 'IN' ? 'Time-In' : 'Time-Out') }}
+      </ion-button>
+    }
   </div>
 </ion-content>

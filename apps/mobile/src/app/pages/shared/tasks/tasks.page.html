@@ -1,51 +1,124 @@
 <ion-header [translucent]="true">
-  <ion-toolbar><ion-title>Floor Tasks</ion-title></ion-toolbar>
+  <ion-toolbar>
+    <ion-title>Duty Log</ion-title>
+  </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true">
-  <div class="vits-page">
+  <div class="vits-page vits-stack">
 
     @if (auth.isOffline()) {
       <div class="vits-banner offline">
-        <ion-icon name="cloud-offline-outline"></ion-icon> Offline mode: reading cache &amp; queueing updates
+        <ion-icon name="cloud-offline-outline"></ion-icon> Offline mode
       </div>
     }
 
-    @if (auth.role() === 'OIC') {
-      <p class="vits-muted">Clocked in now</p>
-      <div class="vits-stack">
-        @for (c of clockedIn(); track c) { <span class="vits-chip ok">{{ c }}</span> }
-      </div>
-      <br />
-    }
+    <div class="vits-card vits-row">
+      <div><strong>{{ visitorCount() }}</strong><div class="vits-muted">Visitors</div></div>
+      <div><strong>{{ baggageCount() }}</strong><div class="vits-muted">Baggage</div></div>
+      <div><strong>{{ loanCount() }}</strong><div class="vits-muted">Books &amp; Thesis</div></div>
+    </div>
 
-    @for (t of tasks(); track t.id) {
+    @if (showForm()) {
       <div class="vits-card vits-stack">
         <div class="vits-row">
-          <strong>{{ t.title }}</strong>
+          <strong>New Duty Log Entry</strong>
+          <ion-button fill="clear" size="small" (click)="toggleForm()">Close</ion-button>
+        </div>
+
+        <ion-segment [(ngModel)]="formKind">
+          <ion-segment-button value="Visitor"><ion-label>Visitor</ion-label></ion-segment-button>
+          <ion-segment-button value="Baggage"><ion-label>Baggage</ion-label></ion-segment-button>
+          <ion-segment-button value="BookThesis"><ion-label>Book / Thesis</ion-label></ion-segment-button>
+        </ion-segment>
+
+        @if (formKind === 'BookThesis') {
+          <ion-segment [(ngModel)]="materialType">
+            <ion-segment-button value="Book"><ion-label>Book</ion-label></ion-segment-button>
+            <ion-segment-button value="Thesis"><ion-label>Thesis</ion-label></ion-segment-button>
+          </ion-segment>
+        }
+
+        <ion-input
+          [label]="formKind === 'Visitor' ? 'Visitor Name' : formKind === 'Baggage' ? 'Owner Name' : 'Borrower Name'"
+          label-placement="floating"
+          fill="outline"
+          [(ngModel)]="personName"
+        ></ion-input>
+
+        <ion-input
+          label="ID Number (optional)"
+          label-placement="floating"
+          fill="outline"
+          inputmode="numeric"
+          pattern="[0-9-]*"
+          [(ngModel)]="idNumber"
+          (ionInput)="onIdNumberInput($event)"
+        ></ion-input>
+
+        <ion-input
+          [label]="formKind === 'Visitor' ? 'Purpose of visit' : formKind === 'Baggage' ? 'Locker / claim tag' : 'Book or Thesis Title'"
+          label-placement="floating"
+          fill="outline"
+          [(ngModel)]="primaryDetail"
+        ></ion-input>
+
+        @if (formKind === 'Baggage') {
+          <ion-input
+            label="Item description (optional)"
+            label-placement="floating"
+            fill="outline"
+            [(ngModel)]="extraDetail"
+          ></ion-input>
+        }
+
+        @if (formKind === 'BookThesis') {
+          <ion-input
+            label="Call No. / Ref Code (optional)"
+            label-placement="floating"
+            fill="outline"
+            [(ngModel)]="extraDetail"
+          ></ion-input>
+        }
+
+        <ion-button expand="block" [disabled]="!canSubmit()" (click)="saveEntry()">
+          Save Entry
+        </ion-button>
+      </div>
+    }
+
+    <ion-segment [ngModel]="filter()" (ngModelChange)="onFilterChange($event)">
+      <ion-segment-button value="All"><ion-label>All</ion-label></ion-segment-button>
+      <ion-segment-button value="Visitor"><ion-label>Visitors</ion-label></ion-segment-button>
+      <ion-segment-button value="Baggage"><ion-label>Baggage</ion-label></ion-segment-button>
+      <ion-segment-button value="BookThesis"><ion-label>Books &amp; Thesis</ion-label></ion-segment-button>
+    </ion-segment>
+
+    @for (entry of filteredEntries(); track entry.id) {
+      <div class="vits-card vits-stack">
+        <div class="vits-row">
+          <strong>{{ entry.title }}</strong>
           <div class="vits-row">
-            @if (t.pendingSync) { <span class="vits-chip warn">Pending sync</span> }
-            <span [class]="'vits-chip ' + chip(t.status)">{{ t.status }}</span>
+            @if (entry.pendingSync) { <span class="vits-chip warn">Pending sync</span> }
+            <span class="vits-chip info">{{ entry.badgeKind }}</span>
+            <span [class]="'vits-chip ' + (entry.active ? 'warn' : 'ok')">{{ entry.statusLabel }}</span>
           </div>
         </div>
-        <div class="vits-muted">
-          {{ t.category }} | {{ t.sectionName }}@if (auth.role() === 'OIC' && t.assignedToName) { | {{ t.assignedToName }} }
-        </div>
-        @if (auth.role() === 'STUDENT' && (t.status === 'todo' || t.status === 'in_progress')) {
-          <ion-button size="small" (click)="markDone(t)">Mark done</ion-button>
-        }
-        @if (auth.role() === 'OIC' && t.status === 'done') {
-          <ion-button size="small" color="success" (click)="verify(t)">Verify</ion-button>
+        <div class="vits-muted">{{ entry.detail }} · {{ entry.time }}</div>
+        @if (entry.active) {
+          <div>
+            <ion-button size="small" (click)="completeEntry(entry)">
+              {{ entry.entityKind === 'visitor' ? 'Check out' : 'Mark returned' }}
+            </ion-button>
+          </div>
         }
       </div>
     } @empty {
-      <div class="vits-empty">No tasks in local cache yet.</div>
+      <div class="vits-empty">No duty log entries yet.</div>
     }
   </div>
 
-  @if (auth.role() === 'OIC') {
-    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-      <ion-fab-button (click)="assign()"><ion-icon name="add"></ion-icon></ion-fab-button>
-    </ion-fab>
-  }
+  <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+    <ion-fab-button (click)="toggleForm()"><ion-icon name="add"></ion-icon></ion-fab-button>
+  </ion-fab>
 </ion-content>

@@ -86,6 +86,13 @@ export class RequestsService {
         'Requester shift not found for current student.',
       );
     }
+    if (reqShift.status === 'in_progress') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        'Cannot request a swap for a shift currently in progress (timed in).',
+      );
+    }
 
     const targetUser = this.store.findUserById(dto.targetUserId)?.profile;
     if (!targetUser || targetUser.role !== 'student' || !targetUser.active) {
@@ -102,7 +109,8 @@ export class RequestsService {
     }
 
     const now = new Date().toISOString();
-    const initialStatus: RequestStatus = dto.submitNow ? 'pending_endorsement' : 'draft';
+    // Swaps always start in 'draft' so the partner student must agree before OIC endorsement.
+    const initialStatus: RequestStatus = 'draft';
     const created: SwapRequestDto = {
       id: dto.id ?? `swp-${randomUUID().slice(0, 8)}`,
       kind: 'swap',
@@ -132,7 +140,7 @@ export class RequestsService {
           actorRole: actor.role,
           fromStatus: null,
           toStatus: initialStatus,
-          remarks: dto.submitNow ? 'Submitted for OIC endorsement.' : 'Saved as draft.',
+          remarks: 'Awaiting partner student agreement.',
           createdAt: now,
         },
       ],
@@ -143,14 +151,12 @@ export class RequestsService {
     this.store.appendAudit(actor, 'request.swap_created', 'swap_request', created.id, created.reason);
     this.recordRequestChange('swap_requests', created);
 
-    if (initialStatus === 'pending_endorsement') {
-      this.notifySectionOics(
-        created.sectionId,
-        'New Swap Request',
-        `${actor.fullName} requested a shift swap in ${created.sectionName}.`,
-        { requestId: created.id, kind: 'swap' },
-      );
-    }
+    void this.push.notifyUser(
+      targetUser.id,
+      'Shift Swap Request',
+      `${actor.fullName} requested to swap their ${reqShift.shiftDate} duty shift with you.`,
+      { requestId: created.id, kind: 'swap' },
+    );
 
     return created;
   }
@@ -163,6 +169,13 @@ export class RequestsService {
     if (!shift) {
       throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Shift not found for current student.');
     }
+    if (shift.status === 'in_progress') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        'Cannot request leave for a shift currently in progress (timed in).',
+      );
+    }
 
     if (dto.id) {
       const existing = this.store.leaveRequests.find((r) => r.id === dto.id);
@@ -170,7 +183,30 @@ export class RequestsService {
     }
 
     const now = new Date().toISOString();
-    const initialStatus: RequestStatus = dto.submitNow ? 'pending_endorsement' : 'draft';
+    // Self-service leave immediately releases the student's scheduled duty day so they can pick another open date.
+    shift.status = 'cancelled';
+    shift.version += 1;
+    this.store.persistence.persistShift(shift);
+    this.store.recordChange(
+      'shifts',
+      shift.id,
+      'upsert',
+      shift as unknown as Record<string, unknown>,
+      shift.version,
+      [shift.userId],
+      [shift.sectionId],
+    );
+
+    const matchingApp = this.store.shiftApplications.find(
+      (a) =>
+        a.status === 'approved' &&
+        (a.shiftId === shift.id || (a.studentUserId === actor.id && a.shiftDate === shift.shiftDate)),
+    );
+    if (matchingApp) {
+      matchingApp.status = 'cancelled';
+      this.store.persistence.persistShiftApplication(matchingApp);
+    }
+
     const created: LeaveRequestDto = {
       id: dto.id ?? `lve-${randomUUID().slice(0, 8)}`,
       kind: 'leave',
@@ -180,16 +216,16 @@ export class RequestsService {
       requesterUserId: actor.id,
       requesterName: actor.fullName,
       shiftId: shift.id,
-      shiftLabel: `${shift.shiftDate} • ${shift.sectionName}`,
+      shiftLabel: `${shift.shiftDate} • Main Library`,
       leaveType: dto.leaveType ?? 'academic',
       reason: dto.reason.trim(),
       attachments: Array.isArray(dto.attachments) ? dto.attachments : [],
-      status: initialStatus,
-      endorsedBy: null,
-      endorsedAt: null,
-      decidedBy: null,
-      decidedAt: null,
-      decisionRemarks: null,
+      status: 'approved',
+      endorsedBy: 'Self-Service Schedule Release',
+      endorsedAt: now,
+      decidedBy: 'Self-Service Schedule Release',
+      decidedAt: now,
+      decisionRemarks: 'Duty day freed so you can select another open date.',
       createdAt: now,
       events: [
         {
@@ -197,8 +233,8 @@ export class RequestsService {
           actorName: actor.fullName,
           actorRole: actor.role,
           fromStatus: null,
-          toStatus: initialStatus,
-          remarks: dto.submitNow ? 'Submitted for OIC endorsement.' : 'Saved as draft.',
+          toStatus: 'approved',
+          remarks: 'Duty day released — select another open date from Home.',
           createdAt: now,
         },
       ],
@@ -206,17 +242,15 @@ export class RequestsService {
     };
 
     this.store.leaveRequests.unshift(created);
-    this.store.appendAudit(actor, 'request.leave_created', 'leave_request', created.id, created.reason);
+    this.store.appendAudit(actor, 'request.leave_released', 'leave_request', created.id, created.reason);
     this.recordRequestChange('leave_requests', created);
 
-    if (initialStatus === 'pending_endorsement') {
-      this.notifySectionOics(
-        created.sectionId,
-        'New Leave Request',
-        `${actor.fullName} submitted a ${created.leaveType} leave request in ${created.sectionName}.`,
-        { requestId: created.id, kind: 'leave' },
-      );
-    }
+    void this.push.notifyUser(
+      actor.id,
+      'Duty Day Freed — Pick Another Day',
+      `Your ${shift.shiftDate} shift has been released. You can request another available duty date from Home.`,
+      { requestId: created.id, kind: 'leave', shiftDate: shift.shiftDate },
+    );
 
     return created;
   }
@@ -233,8 +267,8 @@ export class RequestsService {
     }
     if (actor.role === 'oic') {
       return {
-        swapRequests: this.store.swapRequests.filter((r) => actor.sectionIds.includes(r.sectionId)),
-        leaveRequests: this.store.leaveRequests.filter((r) => actor.sectionIds.includes(r.sectionId)),
+        swapRequests: this.store.swapRequests,
+        leaveRequests: this.store.leaveRequests,
       };
     }
     return {
@@ -285,6 +319,75 @@ export class RequestsService {
     return target;
   }
 
+  respondToSwap(
+    id: string,
+    dto: { action: 'agree' | 'decline'; remarks?: string },
+    actor: UserProfileDto,
+  ): SwapRequestDto {
+    const target = this.findRequestOrThrow(id, 'swap');
+    if (target.kind !== 'swap') {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'Only swap requests require partner agreement.');
+    }
+    if (target.targetUserId !== actor.id) {
+      throw new VitsHttpException(
+        403,
+        'AUTH_INSUFFICIENT_ROLE',
+        'Only the target swap partner can respond to this request.',
+      );
+    }
+    if (target.status !== 'draft') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        `Partner response already recorded (currently "${target.status}").`,
+      );
+    }
+
+    const agree = dto.action === 'agree';
+    const nextStatus: RequestStatus = agree ? 'pending_endorsement' : 'rejected';
+    const now = new Date().toISOString();
+    target.status = nextStatus;
+    target.version += 1;
+    target.events.push({
+      id: `ev-${randomUUID().slice(0, 8)}`,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      fromStatus: 'draft',
+      toStatus: nextStatus,
+      remarks:
+        dto.remarks?.trim() ||
+        (agree ? 'Partner student agreed to swap.' : 'Partner student declined swap.'),
+      createdAt: now,
+    });
+
+    this.store.appendAudit(
+      actor,
+      agree ? 'request.swap_agreed' : 'request.swap_declined',
+      'swap_request',
+      target.id,
+      dto.remarks?.trim() || '',
+    );
+    this.recordRequestChange('swap_requests', target);
+
+    void this.push.notifyUser(
+      target.requesterUserId,
+      agree ? 'Swap Partner Agreed' : 'Swap Partner Declined',
+      agree
+        ? `${actor.fullName} agreed to your shift swap request. Waiting for OIC endorsement.`
+        : `${actor.fullName} declined your shift swap request.`,
+      { requestId: target.id, status: nextStatus },
+    );
+    if (agree) {
+      this.notifySectionOics(
+        target.sectionId,
+        'Swap Ready for Endorsement',
+        `${target.requesterName} and ${actor.fullName} both agreed to swap shifts.`,
+        { requestId: target.id, kind: 'swap' },
+      );
+    }
+    return target;
+  }
+
   endorseRequest(
     id: string,
     dto: EndorseRequestDto,
@@ -296,13 +399,6 @@ export class RequestsService {
     const target = this.findRequestOrThrow(id, dto.requestKind);
     if (target.requesterUserId === actor.id) {
       throw new VitsHttpException(403, 'SELF_ACTION_FORBIDDEN', 'You cannot endorse your own request.');
-    }
-    if (!actor.sectionIds.includes(target.sectionId)) {
-      throw new VitsHttpException(
-        403,
-        'SECTION_MISMATCH',
-        'Request belongs to a section outside your assignment.',
-      );
     }
     if (target.status !== 'pending_endorsement') {
       throw new VitsHttpException(
@@ -387,6 +483,26 @@ export class RequestsService {
       createdAt: now,
     });
 
+    if (dto.decision === 'approved' && target.kind === 'swap') {
+      const reqShift = this.store.shifts.find((s) => s.id === target.requesterShiftId);
+      const partner = this.store.findUserById(target.targetUserId)?.profile;
+      if (reqShift && partner) {
+        reqShift.userId = partner.id;
+        reqShift.userFullName = partner.fullName;
+        reqShift.version += 1;
+        this.store.persistence.persistShift(reqShift);
+        this.store.recordChange(
+          'shifts',
+          reqShift.id,
+          'upsert',
+          reqShift as unknown as Record<string, unknown>,
+          reqShift.version,
+          [target.requesterUserId, partner.id],
+          [reqShift.sectionId],
+        );
+      }
+    }
+
     this.store.appendAudit(
       admin,
       `request.${dto.decision}`,
@@ -449,13 +565,13 @@ export class RequestsService {
   }
 
   private notifySectionOics(
-    sectionId: string,
+    _sectionId: string,
     title: string,
     body: string,
     data: Record<string, string>,
   ): void {
     for (const u of this.store.users) {
-      if (u.profile.role === 'oic' && u.profile.active && u.profile.sectionIds.includes(sectionId)) {
+      if (u.profile.role === 'oic' && u.profile.active) {
         void this.push.notifyUser(u.profile.id, title, body, data);
       }
     }
@@ -485,6 +601,16 @@ export class RequestsController {
   @Roles('student', 'oic', 'admin')
   listMine(@CurrentUser() user: UserProfileDto) {
     return this.requests.listMine(user);
+  }
+
+  @Patch('requests/:id/respond')
+  @Roles('student')
+  respondToSwap(
+    @Param('id') id: string,
+    @Body() body: { action: 'agree' | 'decline'; remarks?: string },
+    @CurrentUser() user: UserProfileDto,
+  ) {
+    return this.requests.respondToSwap(id, body, user);
   }
 
   @Patch('requests/:id/cancel')

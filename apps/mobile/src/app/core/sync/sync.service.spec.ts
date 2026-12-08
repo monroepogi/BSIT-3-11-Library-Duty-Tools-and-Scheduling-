@@ -162,7 +162,7 @@ describe('Mobile Offline Persistence, Transaction Rollback & Cache-First UI (Pha
     const auth = TestBed.inject(AuthService);
     const chaos = TestBed.inject(MockChaosService);
     const shiftsRepo = TestBed.inject(ShiftsRepository);
-    const tasksRepo = TestBed.inject(TasksRepository);
+    const visitorsRepo = TestBed.inject(VisitorsRepository);
 
     chaos.forcedOffline.set(true);
     const today = getLibraryDateString(new Date(), 'Asia/Manila');
@@ -217,24 +217,33 @@ describe('Mobile Offline Persistence, Transaction Rollback & Cache-First UI (Pha
       semesterCapMinutes: 3600,
       weeklyCapMinutes: 600,
     });
-    await tasksRepo.replaceTasks([
-      {
-        id: 'tsk-cached-1',
-        shiftId: shift.id,
-        sectionId: 'sec-reserve',
-        sectionName: 'Reserve & Thesis Section',
-        category: 'inventory',
-        assignedToUserId: student.id,
-        assignedToName: student.fullName,
-        createdByUserId: 'usr-oic-carlo',
-        createdByName: 'Carlo Reyes',
-        title: 'Audit reserve shelf A',
-        description: null,
-        status: 'todo',
-        completedAt: null,
-        version: 1,
-      },
-    ]);
+    await visitorsRepo.replaceAll(
+      [
+        {
+          id: 'vis-cached-1',
+          sectionId: 'sec-reserve',
+          sectionName: 'Main Library',
+          recordedByUserId: student.id,
+          recordedByName: student.fullName,
+          visitorName: 'Alyssa Cruz',
+          visitorIdNumber: '2024-9901',
+          affiliation: 'university_student',
+          collegeOrOrg: null,
+          purpose: 'Thesis research',
+          logDate: today,
+          checkedInAt: `${today}T09:15:00+08:00`,
+          checkedOutAt: null,
+          notes: null,
+          deletedAt: null,
+          deletedByUserId: null,
+          deletedByName: null,
+          deleteReason: null,
+          version: 1,
+        },
+      ],
+      [],
+      [],
+    );
 
     const homeFixture = TestBed.createComponent(HomePage);
     homeFixture.detectChanges();
@@ -244,7 +253,7 @@ describe('Mobile Offline Persistence, Transaction Rollback & Cache-First UI (Pha
 
     const tasksFixture = TestBed.createComponent(TasksPage);
     tasksFixture.detectChanges();
-    expect(tasksFixture.nativeElement.textContent).toContain('Audit reserve shelf A');
+    expect(tasksFixture.nativeElement.textContent).toContain('Alyssa Cruz');
 
     // SyncService stays idle safely when offline
     const sync = TestBed.inject(SyncService);

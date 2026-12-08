@@ -13,7 +13,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">Discrepancy Inbox</h1>
-        <div class="vits-muted">Investigate and resolve clock-drift, signature, and attendance anomalies</div>
       </div>
       <div class="vits-row">
         <select class="admin-select" [ngModel]="filter()" (ngModelChange)="filter.set($event)">

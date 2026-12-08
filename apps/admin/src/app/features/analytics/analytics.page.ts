@@ -24,12 +24,11 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">OLAP Warehouse Analytics</h1>
-        <div class="vits-muted">Pre-aggregated star-schema marts powered by the nightly ETL pipeline</div>
       </div>
 
       <div class="vits-row">
         <select
-          class="vits-input"
+          class="admin-select"
           aria-label="Semester filter"
           [ngModel]="selectedSemester()"
           (ngModelChange)="onSemesterChange($event)"
@@ -41,7 +40,7 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         </select>
 
         <select
-          class="vits-input"
+          class="admin-select"
           aria-label="Time grain filter"
           [ngModel]="selectedGrain()"
           (ngModelChange)="onGrainChange($event)"

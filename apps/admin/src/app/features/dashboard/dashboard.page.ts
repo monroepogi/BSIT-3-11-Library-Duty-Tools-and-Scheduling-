@@ -13,7 +13,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">Compliance Dashboard</h1>
-        <div class="vits-muted">Real-time semester hours, attendance verification, and audit overview</div>
       </div>
       <div class="vits-row">
         <button type="button" class="admin-btn secondary" (click)="load()" [disabled]="loading()">

@@ -24,7 +24,7 @@ import { SyncService } from '../../../core/sync/sync.service';
 interface VisitorDisplayRow {
   id: string;
   entityKind: 'visitor' | 'baggage' | 'paper_loan';
-  badgeKind: 'Visitor' | 'Baggage' | 'Paper';
+  badgeKind: 'Visitor' | 'Baggage' | 'Book / Thesis';
   title: string;
   detail: string;
   time: string;
@@ -63,7 +63,7 @@ export class VisitorsPage {
   private readonly sync = inject(SyncService);
   private readonly nav = inject(NavController);
 
-  filter = signal<'All' | 'Visitor' | 'Baggage' | 'Paper'>('All');
+  filter = signal<'All' | 'Visitor' | 'Baggage' | 'Book / Thesis'>('All');
   showDeleted = signal(false);
 
   toggleShowDeleted(ev: Event): void {
@@ -111,7 +111,7 @@ export class VisitorsPage {
       .map((p) => ({
         id: p.id,
         entityKind: 'paper_loan',
-        badgeKind: 'Paper',
+        badgeKind: 'Book / Thesis',
         title: p.borrowerName,
         detail: `${p.paperCode}: ${p.paperTitle}`,
         time: p.borrowedAt.slice(11, 16),
@@ -138,7 +138,7 @@ export class VisitorsPage {
     () => this.allEntries().filter((e) => !e.deleted && e.badgeKind === 'Baggage').length,
   );
   readonly paperCount = computed(
-    () => this.allEntries().filter((e) => !e.deleted && e.badgeKind === 'Paper').length,
+    () => this.allEntries().filter((e) => !e.deleted && e.badgeKind === 'Book / Thesis').length,
   );
 
   async completeActive(e: VisitorDisplayRow): Promise<void> {

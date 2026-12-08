@@ -1,6 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import {
+  IonBackButton,
   IonButton,
+  IonButtons,
   IonContent,
   IonFab,
   IonFabButton,
@@ -10,6 +12,8 @@ import {
   IonToolbar,
   NavController,
 } from '@ionic/angular';
+import { firstValueFrom } from 'rxjs';
+import { ApiClient } from '@vits/shared-network';
 import type { LeaveRequestDto, RequestStatus, SwapRequestDto } from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
 import { OutboxRepository, RequestsRepository } from '../../../core/db/repositories';
@@ -20,6 +24,8 @@ type DisplayRequest = {
   kind: 'swap' | 'leave';
   shiftLabel: string;
   reason: string;
+  requesterUserId: string;
+  targetUserId: string | null;
   requesterName: string;
   targetOrLeaveInfo: string;
   createdAt: string;
@@ -32,10 +38,22 @@ type DisplayRequest = {
   selector: 'app-requests',
   templateUrl: './requests.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonFab, IonFabButton, IonIcon],
+  imports: [
+    IonHeader,
+    IonToolbar,
+    IonButtons,
+    IonBackButton,
+    IonTitle,
+    IonContent,
+    IonButton,
+    IonFab,
+    IonFabButton,
+    IonIcon,
+  ],
 })
 export class RequestsPage {
   readonly auth = inject(AuthService);
+  private readonly api = inject(ApiClient, { optional: true });
   private readonly requestsRepo = inject(RequestsRepository);
   private readonly outbox = inject(OutboxRepository);
   private readonly sync = inject(SyncService);
@@ -46,13 +64,14 @@ export class RequestsPage {
   readonly requests = computed<DisplayRequest[]>(() => {
     const uid = this.auth.currentUser()?.id;
     const isOic = this.auth.role() === 'OIC';
-    const sectionIds = this.auth.currentUser()?.sectionIds ?? [];
 
     const swaps: DisplayRequest[] = this.requestsRepo.swapRequests().map((r) => ({
       id: r.id,
       kind: 'swap',
       shiftLabel: r.requesterShiftLabel,
       reason: r.reason,
+      requesterUserId: r.requesterUserId,
+      targetUserId: r.targetUserId,
       requesterName: r.requesterName,
       targetOrLeaveInfo: `Swap with ${r.targetUserName}`,
       createdAt: r.createdAt.slice(0, 10),
@@ -66,6 +85,8 @@ export class RequestsPage {
       kind: 'leave',
       shiftLabel: r.shiftLabel,
       reason: r.reason,
+      requesterUserId: r.requesterUserId,
+      targetUserId: null,
       requesterName: r.requesterName,
       targetOrLeaveInfo: `${r.leaveType.toUpperCase()} leave`,
       createdAt: r.createdAt.slice(0, 10),
@@ -75,7 +96,7 @@ export class RequestsPage {
     }));
 
     const merged = [...swaps, ...leaves].filter((item) => {
-      if (isOic) return sectionIds.includes(item.raw.sectionId);
+      if (isOic) return true;
       if (item.kind === 'swap') {
         const s = item.raw as SwapRequestDto;
         return s.requesterUserId === uid || s.targetUserId === uid;
@@ -92,7 +113,7 @@ export class RequestsPage {
     if (status === 'approved') return 'Approved';
     if (status === 'rejected') return 'Rejected';
     if (status === 'cancelled') return 'Cancelled';
-    return 'Draft';
+    return 'Awaiting Partner';
   }
 
   chip(status: RequestStatus): string {
@@ -152,6 +173,25 @@ export class RequestsPage {
     });
     this.sync.scheduleDebouncedSync();
     await this.auth.notify('Request declined & queued');
+  }
+
+  async respondSwap(r: DisplayRequest, action: 'agree' | 'decline'): Promise<void> {
+    if (!this.api) return;
+    try {
+      await firstValueFrom(
+        this.api.patch<{ action: 'agree' | 'decline' }, SwapRequestDto>(
+          `/requests/${r.id}/respond`,
+          { action },
+          { endpointGroup: 'requests' },
+        ),
+      );
+      await this.sync.syncNow().catch(() => undefined);
+      await this.auth.notify(
+        action === 'agree' ? 'Agreed to swap — sent to OIC' : 'Swap request declined',
+      );
+    } catch (err) {
+      await this.auth.notify(err instanceof Error ? err.message : 'Unable to respond to swap');
+    }
   }
 
   newRequest(): void {

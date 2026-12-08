@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   getLibraryDateString,
   type AuditLogEntryDto,
+  type AvailableShiftDateDto,
   type BaggageRecordDto,
   type DiscrepancyType,
   type DutyCertificateDto,
@@ -12,6 +13,7 @@ import {
   type ScheduleTemplateDto,
   type SectionDto,
   type SemesterDto,
+  type ShiftApplicationDto,
   type ShiftDto,
   type SwapRequestDto,
   type SyncBatchOpSummaryDto,
@@ -108,6 +110,9 @@ export interface StorePersistenceHooks {
   persistDiscrepancy(d: DiscrepancyRecord): void;
   persistAudit(a: AuditLogEntryDto): void;
   persistChange(c: ChangeLedgerEntry): void;
+  persistAvailableShiftDate(d: AvailableShiftDateDto): void;
+  deleteAvailableShiftDate(id: string): void;
+  persistShiftApplication(a: ShiftApplicationDto): void;
 }
 
 const NOOP_PERSISTENCE: StorePersistenceHooks = {
@@ -132,6 +137,9 @@ const NOOP_PERSISTENCE: StorePersistenceHooks = {
   persistDiscrepancy: () => undefined,
   persistAudit: () => undefined,
   persistChange: () => undefined,
+  persistAvailableShiftDate: () => undefined,
+  deleteAvailableShiftDate: () => undefined,
+  persistShiftApplication: () => undefined,
 };
 
 export const DEMO_API_PASSWORD = 'VitsDemo123!';
@@ -157,11 +165,13 @@ export class InMemoryApiStore {
   readonly semesters: SemesterDto[] = [];
   readonly sections: SectionDto[] = [];
   readonly scheduleTemplates: ScheduleTemplateDto[] = [];
+  readonly availableShiftDates: AvailableShiftDateDto[] = [];
+  readonly shiftApplications: ShiftApplicationDto[] = [];
   hourCap: HourCapDto = {
     semesterId: 'sem-2026-1',
     weeklyMaxHours: 12,
-    semesterRequiredHours: 90,
-    semesterMaxHours: 120,
+    semesterRequiredHours: 20,
+    semesterMaxHours: 20,
     updatedAt: '2026-08-15T00:00:00.000Z',
   };
   readonly swapRequests: SwapRequestDto[] = [];
@@ -531,6 +541,47 @@ export class InMemoryApiStore {
       },
     );
 
+    const dayAfterTomorrow = getLibraryDateString(
+      new Date(Date.now() + 2 * 86_400_000),
+      this.config.libraryTimezone,
+    );
+    this.availableShiftDates.push(
+      {
+        id: 'avail-seed-1',
+        semesterId: 'sem-2026-1',
+        sectionId: 'sec-periodicals',
+        sectionName: 'Periodicals & Serials',
+        shiftDate: tomorrow,
+        startTime: '09:00',
+        endTime: '13:00',
+        slotsTotal: 3,
+        slotsTaken: 0,
+        pendingCount: 0,
+        status: 'open',
+        notes: 'Morning periodicals shelving & desk support',
+        createdByUserId: elena.id,
+        createdByName: elena.fullName,
+        createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+      },
+      {
+        id: 'avail-seed-2',
+        semesterId: 'sem-2026-1',
+        sectionId: 'sec-reserve',
+        sectionName: 'Reserve & Thesis Section',
+        shiftDate: dayAfterTomorrow,
+        startTime: '13:00',
+        endTime: '17:00',
+        slotsTotal: 2,
+        slotsTaken: 0,
+        pendingCount: 0,
+        status: 'open',
+        notes: 'Afternoon thesis & archive counter coverage',
+        createdByUserId: carlo.id,
+        createdByName: carlo.fullName,
+        createdAt: new Date(Date.now() - 43_200_000).toISOString(),
+      },
+    );
+
     this.swapRequests.push({
       id: 'req-swap-1',
       kind: 'swap',
@@ -789,10 +840,7 @@ export class InMemoryApiStore {
       if (entry.changeSeq <= cursor) return false;
       if (user.role === 'admin') return true;
       if (user.role === 'oic') {
-        const inSection =
-          entry.targetSectionIds?.some((sec) => user.sectionIds.includes(sec)) ?? false;
-        const ownUser = entry.targetUserIds?.includes(user.id) ?? false;
-        return inSection || ownUser;
+        return true;
       }
       // student
       const ownUser = entry.targetUserIds?.includes(user.id) ?? false;
@@ -802,9 +850,7 @@ export class InMemoryApiStore {
         entry.table === 'baggage' ||
         entry.table === 'paper_loans'
       ) {
-        const inSection =
-          entry.targetSectionIds?.some((sec) => user.sectionIds.includes(sec)) ?? false;
-        return inSection && !entry.data['deletedAt'];
+        return !entry.data['deletedAt'];
       }
       return false;
     });

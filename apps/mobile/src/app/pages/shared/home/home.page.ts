@@ -1,7 +1,6 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import {
   IonButton,
-  IonButtons,
   IonContent,
   IonHeader,
   IonIcon,
@@ -9,29 +8,150 @@ import {
   IonToolbar,
   NavController,
 } from '@ionic/angular';
+import { firstValueFrom } from 'rxjs';
+import { ApiClient } from '@vits/shared-network';
+import {
+  getLibraryDateString,
+  type AvailableShiftDateDto,
+  type CreateShiftApplicationDto,
+  type ShiftApplicationDto,
+  type ShiftDto,
+  type VisitorLogSummaryDto,
+} from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
 import { NotificationsService } from '../../../core/notifications.service';
 import { ShiftsRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
 
+interface HomeCalCell {
+  empty: boolean;
+  dateStr: string;
+  dayNum: number;
+  isSunday: boolean;
+  isPast: boolean;
+  dayClass: string;
+  avail: AvailableShiftDateDto | null;
+  confirmedByMe: boolean;
+}
+
+function buildHomeCalendarCells(
+  year: number,
+  month: number,
+  availMap: Map<string, AvailableShiftDateDto>,
+  confirmedDates: Set<string>,
+  todayIso: string,
+): HomeCalCell[] {
+  const firstDow = new Date(Date.UTC(year, month, 1)).getUTCDay();
+  const mondayLead = (firstDow + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const cells: HomeCalCell[] = [];
+  for (let i = 0; i < mondayLead; i++) {
+    cells.push({
+      empty: true,
+      dateStr: `pad-${i}`,
+      dayNum: 0,
+      isSunday: false,
+      isPast: false,
+      dayClass: '',
+      avail: null,
+      confirmedByMe: false,
+    });
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const isSunday = new Date(`${dateStr}T00:00:00Z`).getUTCDay() === 0;
+    const isPast = dateStr < todayIso;
+    const avail = availMap.get(dateStr) ?? null;
+    const confirmedByMe = confirmedDates.has(dateStr);
+    const dayClass = !avail
+      ? ''
+      : avail.slotsTaken >= avail.slotsTotal
+        ? 'day-full'
+        : avail.slotsTaken > 0
+          ? 'day-incomplete'
+          : 'day-free';
+    cells.push({
+      empty: false,
+      dateStr,
+      dayNum: day,
+      isSunday,
+      isPast,
+      dayClass,
+      avail,
+      confirmedByMe,
+    });
+  }
+  return cells;
+}
+
 @Component({
   selector: 'app-home',
   templateUrl: './home.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonIcon],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButton, IonContent, IonIcon],
 })
 export class HomePage implements OnInit {
   readonly auth = inject(AuthService);
   readonly sync = inject(SyncService);
   readonly notifications = inject(NotificationsService);
+  private readonly api = inject(ApiClient, { optional: true });
   private readonly shiftsRepo = inject(ShiftsRepository);
   private readonly nav = inject(NavController);
+
+  readonly availableDates = signal<AvailableShiftDateDto[]>([]);
+  readonly selectedCalDate = signal<string | null>(null);
+  readonly selectedStudentDetail = signal<(ShiftDto & { pendingSync: boolean }) | null>(null);
+  readonly oicSummary = signal<VisitorLogSummaryDto | null>(null);
+  readonly scheduleBusy = signal(false);
+  readonly scheduleFeedback = signal<string | null>(null);
+  readonly scheduleError = signal<string | null>(null);
+
+  readonly todayIso = getLibraryDateString(new Date(), 'Asia/Manila');
+  private readonly todayYear = Number(this.todayIso.slice(0, 4));
+  private readonly todayMonth = Number(this.todayIso.slice(5, 7)) - 1;
+  readonly calYear = signal(this.todayYear);
+  readonly calMonth = signal(this.todayMonth);
+  readonly canGoPrevMonth = computed(
+    () => this.calYear() > this.todayYear || (this.calYear() === this.todayYear && this.calMonth() > this.todayMonth),
+  );
+  readonly calendarMonthLabel = computed(() =>
+    new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(this.calYear(), this.calMonth(), 1)),
+    ),
+  );
+
+  readonly guidelines = [
+    { icon: 'time-outline', title: 'Arrive by 9:00 AM', desc: 'Daily batch begins 9:00 AM.' },
+    { icon: 'shield-checkmark-outline', title: 'Wear Library Duty ID', desc: 'Visible 9:00 AM–5:00 PM.' },
+    { icon: 'camera-outline', title: 'Before & after photos', desc: 'Snap desk before 9 AM & after 5 PM.' },
+    { icon: 'mail-outline', title: '2-day cancellation rule', desc: 'Locks within 2 days of duty.' },
+    { icon: 'log-out-outline', title: 'No-show = 1-sem ban', desc: 'Unexcused absence blocks slots.' },
+  ];
 
   readonly nextShift = computed(() => {
     const uid = this.auth.currentUser()?.id;
     return this.shiftsRepo
       .shifts()
       .find((s) => s.userId === uid && (s.status === 'scheduled' || s.status === 'in_progress'));
+  });
+
+  readonly confirmedUpcoming = computed(() => {
+    const uid = this.auth.currentUser()?.id;
+    return this.shiftsRepo
+      .shifts()
+      .filter((s) => s.userId === uid && (s.status === 'scheduled' || s.status === 'in_progress'));
+  });
+
+  readonly calendarCells = computed(() => {
+    const availMap = new Map(this.availableDates().map((d) => [d.shiftDate, d]));
+    const confirmedSet = new Set(this.confirmedUpcoming().map((s) => s.shiftDate));
+    return buildHomeCalendarCells(this.calYear(), this.calMonth(), availMap, confirmedSet, this.todayIso);
+  });
+
+  readonly selectedDayAvail = computed(() => {
+    const sel = this.selectedCalDate();
+    if (!sel) return null;
+    return this.availableDates().find((d) => d.shiftDate === sel) ?? null;
   });
 
   readonly clockedIn = computed(() =>
@@ -41,24 +161,194 @@ export class HomePage implements OnInit {
       .map((s) => ({ name: s.userFullName, pendingSync: s.pendingSync })),
   );
 
-  readonly hoursDone = computed(() =>
-    Math.round((this.shiftsRepo.hoursSummary()?.renderedMinutes ?? 0) / 60),
-  );
-  readonly hoursRequired = computed(() =>
-    Math.round((this.shiftsRepo.hoursSummary()?.semesterCapMinutes ?? 3600) / 60),
-  );
+  readonly todayBatch = computed(() => {
+    const order: Record<string, number> = {
+      in_progress: 0,
+      scheduled: 1,
+      completed: 2,
+      missed: 3,
+      excused: 4,
+      swapped: 5,
+      cancelled: 6,
+    };
+    return this.shiftsRepo
+      .shifts()
+      .filter((s) => s.status !== 'cancelled' && (s.shiftDate === this.todayIso || s.status === 'in_progress'))
+      .sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+  });
+
+  readonly coveragePct = computed(() => {
+    const active = Math.max(this.clockedIn().length, 0);
+    return Math.min(100, Math.round((active / 6) * 100));
+  });
+
+  readonly hoursDone = computed(() => {
+    const summaryMin = this.shiftsRepo.hoursSummary()?.renderedMinutes ?? 0;
+    return Math.round((summaryMin / 60) * 10) / 10;
+  });
+  readonly hoursRequired = computed(() => {
+    const capMin = this.shiftsRepo.hoursSummary()?.semesterCapMinutes ?? 1200;
+    return Math.min(20, Math.round(capMin / 60)) || 20;
+  });
   readonly percent = computed(() => {
     const req = this.hoursRequired();
-    return req ? Math.round((this.hoursDone() / req) * 100) : 0;
+    return req ? Math.min(100, Math.round((this.hoursDone() / req) * 100)) : 0;
   });
 
   ngOnInit(): void {
-    void this.auth.ensureInitialized();
+    void this.auth.ensureInitialized().then(() => this.loadRoleHomeData());
   }
 
   ionViewWillEnter(): void {
     void this.sync.syncNow().catch(() => undefined);
     void this.notifications.refresh();
+    void this.loadRoleHomeData();
+  }
+
+  private async loadRoleHomeData(): Promise<void> {
+    if (this.auth.role() === 'STUDENT') {
+      await this.loadAvailableDates();
+    } else if (this.auth.role() === 'OIC') {
+      await this.loadOicSummary();
+    }
+  }
+
+  async loadAvailableDates(): Promise<void> {
+    if (!this.api || this.auth.role() !== 'STUDENT' || this.auth.isOffline() || !this.auth.isAuthenticated()) {
+      return;
+    }
+    try {
+      const res = await firstValueFrom(
+        this.api.get<{ dates: AvailableShiftDateDto[] }>('/available-dates', { endpointGroup: 'roster' }),
+      );
+      this.availableDates.set(res.dates);
+    } catch {
+      // Offline / cache fallback silently preserves home cards
+    }
+  }
+
+  async loadOicSummary(): Promise<void> {
+    if (!this.api || this.auth.role() !== 'OIC' || this.auth.isOffline() || !this.auth.isAuthenticated()) {
+      return;
+    }
+    try {
+      const res = await firstValueFrom(
+        this.api.get<VisitorLogSummaryDto>('/visitor-log/summary', { endpointGroup: 'visitors' }),
+      );
+      this.oicSummary.set(res);
+    } catch {
+      // Offline fallback silently ignores live log summary refresh
+    }
+  }
+
+  shiftCalendarMonth(delta: number): void {
+    const dt = new Date(Date.UTC(this.calYear(), this.calMonth() + delta, 1));
+    const nextY = dt.getUTCFullYear();
+    const nextM = dt.getUTCMonth();
+    if (nextY < this.todayYear || (nextY === this.todayYear && nextM < this.todayMonth)) {
+      return;
+    }
+    this.calYear.set(nextY);
+    this.calMonth.set(nextM);
+  }
+
+  selectCalendarDay(cell: HomeCalCell): void {
+    if (cell.empty || cell.isSunday || cell.isPast) return;
+    this.selectedCalDate.set(cell.dateStr);
+    this.scheduleError.set(null);
+    this.scheduleFeedback.set(null);
+  }
+
+  isCancelLocked(shiftDate: string): boolean {
+    const todayMs = new Date(`${this.todayIso}T00:00:00Z`).getTime();
+    const shiftMs = new Date(`${shiftDate}T00:00:00Z`).getTime();
+    return Math.floor((shiftMs - todayMs) / 86_400_000) < 2;
+  }
+
+  matchingApplicationForShift(shiftDate: string): AvailableShiftDateDto | null {
+    return (
+      this.availableDates().find(
+        (d) => d.shiftDate === shiftDate && Boolean(d.myApplicationId) && d.myApplicationStatus !== 'cancelled',
+      ) ?? null
+    );
+  }
+
+  async requestShift(dateItem: AvailableShiftDateDto): Promise<void> {
+    if (!this.api) return;
+    this.scheduleBusy.set(true);
+    this.scheduleError.set(null);
+    this.scheduleFeedback.set(null);
+    try {
+      await firstValueFrom(
+        this.api.post<CreateShiftApplicationDto, { application: ShiftApplicationDto }>(
+          '/shift-applications',
+          { availableDateId: dateItem.id },
+          { endpointGroup: 'roster' },
+        ),
+      );
+      this.scheduleFeedback.set(`Schedule confirmed for ${dateItem.shiftDate} (9:00 AM – 5:00 PM) and added to Home.`);
+      await Promise.all([this.loadAvailableDates(), this.sync.syncNow().catch(() => undefined)]);
+    } catch (err) {
+      this.scheduleError.set(err instanceof Error ? err.message : 'Unable to confirm schedule.');
+    } finally {
+      this.scheduleBusy.set(false);
+    }
+  }
+
+  async cancelApplication(appId: string): Promise<void> {
+    if (!this.api) return;
+    this.scheduleBusy.set(true);
+    this.scheduleError.set(null);
+    this.scheduleFeedback.set(null);
+    try {
+      await firstValueFrom(
+        this.api.post<Record<string, never>, { application: ShiftApplicationDto }>(
+          `/shift-applications/${appId}/cancel`,
+          {},
+          { endpointGroup: 'roster' },
+        ),
+      );
+      this.scheduleFeedback.set('Duty cancelled. That day now has an open slot again.');
+      await Promise.all([this.loadAvailableDates(), this.sync.syncNow().catch(() => undefined)]);
+    } catch (err) {
+      this.scheduleError.set(err instanceof Error ? err.message : 'Unable to cancel duty.');
+    } finally {
+      this.scheduleBusy.set(false);
+    }
+  }
+
+  statusChip(status: string): string {
+    if (status === 'approved' || status === 'open' || status === 'in_progress' || status === 'completed') return 'ok';
+    if (status === 'pending' || status === 'scheduled') return 'info';
+    return 'bad';
+  }
+
+  openStudentDetail(shift: ShiftDto & { pendingSync: boolean }): void {
+    this.selectedStudentDetail.set(shift);
+  }
+
+  closeStudentDetail(): void {
+    this.selectedStudentDetail.set(null);
+  }
+
+  initials(name: string): string {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }
+
+  formatTime(iso?: string | null): string {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'Asia/Manila',
+    }).format(d);
   }
 
   go(url: string): void {

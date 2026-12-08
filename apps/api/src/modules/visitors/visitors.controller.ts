@@ -68,10 +68,9 @@ export class VisitorsService {
     return this.store.visitors.filter((v) => {
       if (!includeDeleted && v.deletedAt !== null) return false;
       if (actor.role === 'student') {
-        return v.logDate === today && actor.sectionIds.includes(v.sectionId);
+        return v.logDate === today;
       }
       if (date && v.logDate !== date) return false;
-      if (actor.role === 'oic' && !actor.sectionIds.includes(v.sectionId)) return false;
       return true;
     });
   }
@@ -79,6 +78,14 @@ export class VisitorsService {
   createVisitor(dto: CreateVisitorLogDto, actor: UserProfileDto): VisitorLogDto {
     if (!dto.visitorName?.trim() || !dto.purpose?.trim()) {
       throw new VitsHttpException(400, 'VALIDATION_ERROR', 'visitorName and purpose are required.');
+    }
+    const cleanVisitorId = dto.visitorIdNumber?.trim() || null;
+    if (cleanVisitorId && !/^[0-9-]+$/.test(cleanVisitorId)) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'ID number may only contain numbers and hyphens (-).',
+      );
     }
     if (dto.id) {
       const existing = this.store.visitors.find((v) => v.id === dto.id);
@@ -94,7 +101,7 @@ export class VisitorsService {
       recordedByUserId: actor.id,
       recordedByName: actor.fullName,
       visitorName: dto.visitorName.trim(),
-      visitorIdNumber: dto.visitorIdNumber?.trim() || null,
+      visitorIdNumber: cleanVisitorId,
       affiliation: dto.affiliation ?? 'university_student',
       collegeOrOrg: dto.collegeOrOrg?.trim() || null,
       purpose: dto.purpose.trim(),
@@ -211,10 +218,9 @@ export class VisitorsService {
     return this.store.baggage.filter((b) => {
       if (!includeDeleted && b.deletedAt !== null) return false;
       if (actor.role === 'student') {
-        return b.logDate === today && actor.sectionIds.includes(b.sectionId);
+        return b.logDate === today;
       }
       if (date && b.logDate !== date) return false;
-      if (actor.role === 'oic' && !actor.sectionIds.includes(b.sectionId)) return false;
       return true;
     });
   }
@@ -225,6 +231,14 @@ export class VisitorsService {
         400,
         'VALIDATION_ERROR',
         'ownerName and lockerOrClaimTag are required.',
+      );
+    }
+    const cleanOwnerId = dto.ownerIdNumber?.trim();
+    if (cleanOwnerId && cleanOwnerId !== 'N/A' && !/^[0-9-]+$/.test(cleanOwnerId)) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'ID number may only contain numbers and hyphens (-).',
       );
     }
     if (dto.id) {
@@ -239,7 +253,7 @@ export class VisitorsService {
       sectionName: this.store.getSectionName(sectionId),
       visitorLogId: null,
       ownerName: dto.ownerName.trim(),
-      ownerIdNumber: dto.ownerIdNumber?.trim() || 'N/A',
+      ownerIdNumber: cleanOwnerId || 'N/A',
       lockerOrClaimTag: dto.lockerOrClaimTag.trim(),
       itemDescription: dto.itemDescription?.trim() || null,
       status: 'deposited',
@@ -353,10 +367,9 @@ export class VisitorsService {
     return this.store.paperLoans.filter((p) => {
       if (!includeDeleted && p.deletedAt !== null) return false;
       if (actor.role === 'student') {
-        return p.logDate === today && actor.sectionIds.includes(p.sectionId);
+        return p.logDate === today;
       }
       if (date && p.logDate !== date) return false;
-      if (actor.role === 'oic' && !actor.sectionIds.includes(p.sectionId)) return false;
       return true;
     });
   }
@@ -367,6 +380,14 @@ export class VisitorsService {
         400,
         'VALIDATION_ERROR',
         'paperTitle and borrowerName are required.',
+      );
+    }
+    const cleanBorrowerId = dto.borrowerIdNumber?.trim();
+    if (cleanBorrowerId && cleanBorrowerId !== 'N/A' && !/^[0-9-]+$/.test(cleanBorrowerId)) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'ID number may only contain numbers and hyphens (-).',
       );
     }
     if (dto.id) {
@@ -384,7 +405,7 @@ export class VisitorsService {
       paperAuthors: dto.paperAuthors?.trim() || null,
       paperType: dto.paperType ?? 'thesis',
       borrowerName: dto.borrowerName.trim(),
-      borrowerIdNumber: dto.borrowerIdNumber?.trim() || 'N/A',
+      borrowerIdNumber: cleanBorrowerId || 'N/A',
       borrowerDepartment: dto.borrowerDepartment?.trim() || null,
       collateralIdType: dto.collateralIdType?.trim() || null,
       status: 'borrowed',

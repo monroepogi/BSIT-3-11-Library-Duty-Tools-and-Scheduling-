@@ -1,6 +1,9 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>{{ auth.role() === 'OIC' ? 'Endorsement Inbox' : 'My Requests' }}</ion-title>
+    @if (auth.role() === 'OIC') {
+      <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
+    }
+    <ion-title>{{ auth.role() === 'OIC' ? 'Endorsement Inbox' : 'Shift / Leave' }}</ion-title>
   </ion-toolbar>
 </ion-header>
 
@@ -37,7 +40,14 @@
           </div>
         }
 
-        @if (auth.role() === 'STUDENT' && (r.status === 'pending_endorsement' || r.status === 'draft')) {
+        @if (auth.role() === 'STUDENT' && r.kind === 'swap' && r.status === 'draft' && r.targetUserId === auth.currentUser()?.id) {
+          <div class="vits-row" style="gap: 8px; margin-top: 8px;">
+            <ion-button size="small" color="success" (click)="respondSwap(r, 'agree')">Agree to Swap</ion-button>
+            <ion-button size="small" fill="outline" color="danger" (click)="respondSwap(r, 'decline')">Decline</ion-button>
+          </div>
+        }
+
+        @if (auth.role() === 'STUDENT' && r.requesterUserId === auth.currentUser()?.id && (r.status === 'pending_endorsement' || r.status === 'draft')) {
           <div class="vits-row">
             <ion-button size="small" fill="outline" color="danger" (click)="cancel(r)">Cancel</ion-button>
           </div>

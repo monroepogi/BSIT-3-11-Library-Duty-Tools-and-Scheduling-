@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type {
   AuditLogEntryDto,
+  AvailableShiftDateDto,
   BaggageRecordDto,
   HourCapDto,
   LeaveRequestDto,
@@ -9,6 +10,7 @@ import type {
   ScheduleTemplateDto,
   SectionDto,
   SemesterDto,
+  ShiftApplicationDto,
   ShiftDto,
   SwapRequestDto,
   TaskDto,
@@ -147,8 +149,8 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
     return {
       persistUser: (u: StoredUserRecord) =>
         write(
-          `INSERT INTO public.users (id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          `INSERT INTO public.users (id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names, rendered_minutes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
            ON CONFLICT (id) DO UPDATE SET
              university_id = EXCLUDED.university_id,
              email = EXCLUDED.email,
@@ -159,6 +161,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
              password_hash = EXCLUDED.password_hash,
              section_ids = EXCLUDED.section_ids,
              section_names = EXCLUDED.section_names,
+             rendered_minutes = EXCLUDED.rendered_minutes,
              updated_at = NOW()`,
           [
             u.profile.id,
@@ -171,6 +174,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
             u.passwordHash,
             u.profile.sectionIds,
             u.profile.sectionNames,
+            u.profile.renderedMinutes ?? 0,
           ],
         ),
 
@@ -633,12 +637,74 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
             c.targetSectionIds,
           ],
         ),
+
+      persistAvailableShiftDate: (d: AvailableShiftDateDto) =>
+        write(
+          `INSERT INTO public.available_shift_dates
+             (id, semester_id, section_id, shift_date, start_time, end_time, slots_total, status, notes, created_by_user_id, created_by_name, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+           ON CONFLICT (id) DO UPDATE SET
+             status = EXCLUDED.status,
+             slots_total = EXCLUDED.slots_total,
+             notes = EXCLUDED.notes`,
+          [
+            d.id,
+            d.semesterId,
+            d.sectionId,
+            d.shiftDate,
+            d.startTime,
+            d.endTime,
+            d.slotsTotal,
+            d.status,
+            d.notes,
+            d.createdByUserId,
+            d.createdByName,
+            d.createdAt,
+          ],
+        ),
+
+      deleteAvailableShiftDate: (id: string) =>
+        write(`DELETE FROM public.available_shift_dates WHERE id = $1`, [id]),
+
+      persistShiftApplication: (a: ShiftApplicationDto) =>
+        write(
+          `INSERT INTO public.shift_applications
+             (id, available_date_id, semester_id, section_id, student_user_id, notes, status, decided_by, decided_at, decision_remarks, shift_id, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+           ON CONFLICT (id) DO UPDATE SET
+             status = EXCLUDED.status,
+             decided_by = EXCLUDED.decided_by,
+             decided_at = EXCLUDED.decided_at,
+             decision_remarks = EXCLUDED.decision_remarks,
+             shift_id = EXCLUDED.shift_id`,
+          [
+            a.id,
+            a.availableDateId,
+            a.semesterId,
+            a.sectionId,
+            a.studentUserId,
+            a.notes,
+            a.status,
+            a.decidedBy,
+            a.decidedAt,
+            a.decisionRemarks,
+            a.shiftId,
+            a.createdAt,
+          ],
+        ),
     };
   }
 
   private async hydrateStoreFromDatabase(): Promise<void> {
+    await this.dualDb
+      .writeWithMirror(
+        'ALTER TABLE public.users ADD COLUMN IF NOT EXISTS rendered_minutes INTEGER NOT NULL DEFAULT 0',
+        [],
+      )
+      .catch(() => undefined);
+
     const usersRes = await this.dualDb.query<Record<string, unknown>>(
-      `SELECT id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names
+      `SELECT id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names, COALESCE(rendered_minutes, 0) AS rendered_minutes
        FROM public.users
        ORDER BY (role != 'student') DESC, (id LIKE 'usr-%') DESC, updated_at DESC
        LIMIT 500`,
@@ -660,6 +726,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           active: Boolean(r['active']),
           sectionIds: (r['section_ids'] as string[]) ?? [],
           sectionNames: (r['section_names'] as string[]) ?? [],
+          renderedMinutes: Number(r['rendered_minutes'] ?? 0),
         },
         passwordHash: String(r['password_hash']),
       };
@@ -769,6 +836,25 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       };
     }
 
+    const activeSem =
+      this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
+    for (const u of hydratedUsers) {
+      const mins = u.profile.renderedMinutes ?? 0;
+      if (mins > 0) {
+        const existing = this.store.hoursByUserId.get(u.profile.id);
+        this.store.hoursByUserId.set(u.profile.id, {
+          semesterId: existing?.semesterId ?? activeSem?.id ?? 'sem-2026-1',
+          semesterName: existing?.semesterName ?? activeSem?.name ?? '1st Semester AY 2026–2027',
+          renderedMinutes: mins,
+          weeklyRenderedMinutes: existing?.weeklyRenderedMinutes ?? mins,
+          approvedLeaveMinutes: existing?.approvedLeaveMinutes ?? 0,
+          pendingMinutes: existing?.pendingMinutes ?? 0,
+          semesterCapMinutes: (this.store.hourCap.semesterMaxHours || 20) * 60,
+          weeklyCapMinutes: (this.store.hourCap.weeklyMaxHours || 12) * 60,
+        });
+      }
+    }
+
     this.store.scheduleTemplates.splice(
       0,
       this.store.scheduleTemplates.length,
@@ -788,240 +874,217 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       }),
     );
 
-    if (shiftRes.rows.length > 0) {
-      this.store.shifts.splice(
-        0,
-        this.store.shifts.length,
-        ...shiftRes.rows.map((r) => {
-          const sec = secMap.get(String(r['section_id']));
-          const stu = userMap.get(String(r['user_id']));
-          return {
-            id: String(r['id']),
-            semesterId: String(r['semester_id']),
-            sectionId: String(r['section_id']),
-            sectionCode: sec?.code ?? 'LIB',
-            sectionName: sec?.name ?? this.store.getSectionName(String(r['section_id'])),
-            location: sec?.location ?? 'Main Library',
-            userId: String(r['user_id']),
-            userFullName: stu?.profile.fullName ?? String(r['user_id']),
-            oicName: String(r['oic_name']),
-            shiftDate: new Date(String(r['shift_date'])).toISOString().slice(0, 10),
-            startsAt: new Date(String(r['starts_at'])).toISOString(),
-            endsAt: new Date(String(r['ends_at'])).toISOString(),
-            durationMinutes: Number(r['duration_minutes']),
-            roleInShift: r['role_in_shift'] as ShiftDto['roleInShift'],
-            status: r['status'] as ShiftDto['status'],
-            attendance: {
-              checkInAt: r['check_in_at'] ? new Date(String(r['check_in_at'])).toISOString() : null,
-              checkOutAt: r['check_out_at'] ? new Date(String(r['check_out_at'])).toISOString() : null,
-              verificationStatus: r['verification_status'] as ShiftDto['attendance']['verificationStatus'],
-            },
-            signedOffBy: (r['signed_off_by'] as string) ?? null,
-            signedOffAt: r['signed_off_at'] ? new Date(String(r['signed_off_at'])).toISOString() : null,
-            signoffRemarks: (r['signoff_remarks'] as string) ?? null,
-            version: Number(r['version']),
-          };
-        }),
-      );
-    } else {
-      // Seed baseline shifts into Postgres on first boot
-      for (const s of this.store.shifts) {
-        this.store.persistence.persistShift(s);
-      }
-    }
-
-    if (taskRes.rows.length > 0) {
-      this.store.tasks.splice(
-        0,
-        this.store.tasks.length,
-        ...taskRes.rows.map((r) => {
-          const assigneeId = r['assigned_to_user_id'] ? String(r['assigned_to_user_id']) : null;
-          const creatorId = String(r['created_by_user_id']);
-          return {
-            id: String(r['id']),
-            shiftId: String(r['shift_id']),
-            sectionId: String(r['section_id']),
-            sectionName: secMap.get(String(r['section_id']))?.name ?? 'Library Section',
-            category: r['category'] as TaskDto['category'],
-            assignedToUserId: assigneeId,
-            assignedToName: assigneeId ? (userMap.get(assigneeId)?.profile.fullName ?? null) : null,
-            createdByUserId: creatorId,
-            createdByName: userMap.get(creatorId)?.profile.fullName ?? creatorId,
-            title: String(r['title']),
-            description: (r['description'] as string) ?? null,
-            status: r['status'] as TaskDto['status'],
-            completedAt: r['completed_at'] ? new Date(String(r['completed_at'])).toISOString() : null,
-            version: Number(r['version']),
-          };
-        }),
-      );
-    } else {
-      for (const t of this.store.tasks) {
-        this.store.persistence.persistTask(t);
-      }
-    }
-
-    if (swapRes.rows.length > 0) {
-      this.store.swapRequests.splice(
-        0,
-        this.store.swapRequests.length,
-        ...swapRes.rows.map((r) => {
-          const reqUid = String(r['requester_user_id']);
-          const tgtUid = String(r['target_user_id']);
-          const sid = String(r['section_id']);
-          return {
-            id: String(r['id']),
-            kind: 'swap' as const,
-            semesterId: String(r['semester_id']),
-            sectionId: sid,
-            sectionName: secMap.get(sid)?.name ?? this.store.getSectionName(sid),
-            requesterUserId: reqUid,
-            requesterName: userMap.get(reqUid)?.profile.fullName ?? reqUid,
-            requesterShiftId: String(r['requester_shift_id']),
-            requesterShiftLabel: String(r['requester_shift_id']),
-            targetUserId: tgtUid,
-            targetUserName: userMap.get(tgtUid)?.profile.fullName ?? tgtUid,
-            targetShiftId: (r['target_shift_id'] as string) ?? null,
-            targetShiftLabel: (r['target_shift_id'] as string) ?? null,
-            reason: String(r['reason']),
-            status: r['status'] as SwapRequestDto['status'],
-            endorsedBy: (r['endorsed_by'] as string) ?? null,
-            endorsedAt: r['endorsed_at'] ? new Date(String(r['endorsed_at'])).toISOString() : null,
-            decidedBy: (r['decided_by'] as string) ?? null,
-            decidedAt: r['decided_at'] ? new Date(String(r['decided_at'])).toISOString() : null,
-            decisionRemarks: (r['decision_remarks'] as string) ?? null,
-            createdAt: new Date(String(r['created_at'])).toISOString(),
-            events: eventsByReq.get(String(r['id'])) ?? [],
-            version: Number(r['version']),
-          };
-        }),
-      );
-    }
-
-    if (leaveRes.rows.length > 0) {
-      this.store.leaveRequests.splice(
-        0,
-        this.store.leaveRequests.length,
-        ...leaveRes.rows.map((r) => {
-          const reqUid = String(r['requester_user_id']);
-          const sid = String(r['section_id']);
-          return {
-            id: String(r['id']),
-            kind: 'leave' as const,
-            semesterId: String(r['semester_id']),
-            sectionId: sid,
-            sectionName: secMap.get(sid)?.name ?? this.store.getSectionName(sid),
-            requesterUserId: reqUid,
-            requesterName: userMap.get(reqUid)?.profile.fullName ?? reqUid,
-            shiftId: String(r['shift_id']),
-            shiftLabel: String(r['shift_id']),
-            leaveType: r['leave_type'] as LeaveRequestDto['leaveType'],
-            reason: String(r['reason']),
-            attachments: [],
-            status: r['status'] as LeaveRequestDto['status'],
-            endorsedBy: (r['endorsed_by'] as string) ?? null,
-            endorsedAt: r['endorsed_at'] ? new Date(String(r['endorsed_at'])).toISOString() : null,
-            decidedBy: (r['decided_by'] as string) ?? null,
-            decidedAt: r['decided_at'] ? new Date(String(r['decided_at'])).toISOString() : null,
-            decisionRemarks: (r['decision_remarks'] as string) ?? null,
-            createdAt: new Date(String(r['created_at'])).toISOString(),
-            events: eventsByReq.get(String(r['id'])) ?? [],
-            version: Number(r['version']),
-          };
-        }),
-      );
-    }
-
-    if (visRes.rows.length > 0) {
-      this.store.visitors.splice(
-        0,
-        this.store.visitors.length,
-        ...visRes.rows.map((r) => {
-          const sid = String(r['section_id']);
-          const recUid = String(r['recorded_by_user_id']);
-          return {
-            id: String(r['id']),
-            sectionId: sid,
-            sectionName: secMap.get(sid)?.name ?? this.store.getSectionName(sid),
-            recordedByUserId: recUid,
-            recordedByName: userMap.get(recUid)?.profile.fullName ?? recUid,
-            visitorName: String(r['visitor_name']),
-            visitorIdNumber: (r['visitor_id_number'] as string) ?? null,
-            affiliation: r['affiliation'] as VisitorLogDto['affiliation'],
-            collegeOrOrg: (r['college_or_org'] as string) ?? null,
-            purpose: String(r['purpose']),
-            logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
-            checkedInAt: new Date(String(r['checked_in_at'])).toISOString(),
-            checkedOutAt: r['checked_out_at'] ? new Date(String(r['checked_out_at'])).toISOString() : null,
-            notes: (r['notes'] as string) ?? null,
-            deletedAt: r['deleted_at'] ? new Date(String(r['deleted_at'])).toISOString() : null,
-            deletedByUserId: (r['deleted_by_user_id'] as string) ?? null,
-            deletedByName: (r['deleted_by_name'] as string) ?? null,
-            deleteReason: (r['delete_reason'] as string) ?? null,
-            version: Number(r['version']),
-          };
-        }),
-      );
-    }
-
-    if (bagRes.rows.length > 0) {
-      this.store.baggage.splice(
-        0,
-        this.store.baggage.length,
-        ...bagRes.rows.map((r) => ({
+    this.store.shifts.splice(
+      0,
+      this.store.shifts.length,
+      ...shiftRes.rows.map((r) => {
+        const sec = secMap.get(String(r['section_id']));
+        const stu = userMap.get(String(r['user_id']));
+        return {
           id: String(r['id']),
+          semesterId: String(r['semester_id']),
+          sectionId: String(r['section_id']),
+          sectionCode: sec?.code ?? 'LIB',
+          sectionName: sec?.name ?? this.store.getSectionName(String(r['section_id'])),
+          location: sec?.location ?? 'Main Library',
+          userId: String(r['user_id']),
+          userFullName: stu?.profile.fullName ?? String(r['user_id']),
+          oicName: String(r['oic_name']),
+          shiftDate: new Date(String(r['shift_date'])).toISOString().slice(0, 10),
+          startsAt: new Date(String(r['starts_at'])).toISOString(),
+          endsAt: new Date(String(r['ends_at'])).toISOString(),
+          durationMinutes: Number(r['duration_minutes']),
+          roleInShift: r['role_in_shift'] as ShiftDto['roleInShift'],
+          status: r['status'] as ShiftDto['status'],
+          attendance: {
+            checkInAt: r['check_in_at'] ? new Date(String(r['check_in_at'])).toISOString() : null,
+            checkOutAt: r['check_out_at'] ? new Date(String(r['check_out_at'])).toISOString() : null,
+            verificationStatus: r['verification_status'] as ShiftDto['attendance']['verificationStatus'],
+          },
+          signedOffBy: (r['signed_off_by'] as string) ?? null,
+          signedOffAt: r['signed_off_at'] ? new Date(String(r['signed_off_at'])).toISOString() : null,
+          signoffRemarks: (r['signoff_remarks'] as string) ?? null,
+          version: Number(r['version']),
+        };
+      }),
+    );
+
+    this.store.tasks.splice(
+      0,
+      this.store.tasks.length,
+      ...taskRes.rows.map((r) => {
+        const assigneeId = r['assigned_to_user_id'] ? String(r['assigned_to_user_id']) : null;
+        const creatorId = String(r['created_by_user_id']);
+        return {
+          id: String(r['id']),
+          shiftId: String(r['shift_id']),
           sectionId: String(r['section_id']),
           sectionName: secMap.get(String(r['section_id']))?.name ?? 'Library Section',
-          visitorLogId: (r['visitor_log_id'] as string) ?? null,
-          ownerName: String(r['owner_name']),
-          ownerIdNumber: String(r['owner_id_number']),
-          lockerOrClaimTag: String(r['locker_or_claim_tag']),
-          itemDescription: (r['item_description'] as string) ?? null,
-          status: r['status'] as BaggageRecordDto['status'],
+          category: r['category'] as TaskDto['category'],
+          assignedToUserId: assigneeId,
+          assignedToName: assigneeId ? (userMap.get(assigneeId)?.profile.fullName ?? null) : null,
+          createdByUserId: creatorId,
+          createdByName: userMap.get(creatorId)?.profile.fullName ?? creatorId,
+          title: String(r['title']),
+          description: (r['description'] as string) ?? null,
+          status: r['status'] as TaskDto['status'],
+          completedAt: r['completed_at'] ? new Date(String(r['completed_at'])).toISOString() : null,
+          version: Number(r['version']),
+        };
+      }),
+    );
+
+    this.store.swapRequests.splice(
+      0,
+      this.store.swapRequests.length,
+      ...swapRes.rows.map((r) => {
+        const reqUid = String(r['requester_user_id']);
+        const tgtUid = String(r['target_user_id']);
+        const sid = String(r['section_id']);
+        return {
+          id: String(r['id']),
+          kind: 'swap' as const,
+          semesterId: String(r['semester_id']),
+          sectionId: sid,
+          sectionName: secMap.get(sid)?.name ?? this.store.getSectionName(sid),
+          requesterUserId: reqUid,
+          requesterName: userMap.get(reqUid)?.profile.fullName ?? reqUid,
+          requesterShiftId: String(r['requester_shift_id']),
+          requesterShiftLabel: String(r['requester_shift_id']),
+          targetUserId: tgtUid,
+          targetUserName: userMap.get(tgtUid)?.profile.fullName ?? tgtUid,
+          targetShiftId: (r['target_shift_id'] as string) ?? null,
+          targetShiftLabel: (r['target_shift_id'] as string) ?? null,
+          reason: String(r['reason']),
+          status: r['status'] as SwapRequestDto['status'],
+          endorsedBy: (r['endorsed_by'] as string) ?? null,
+          endorsedAt: r['endorsed_at'] ? new Date(String(r['endorsed_at'])).toISOString() : null,
+          decidedBy: (r['decided_by'] as string) ?? null,
+          decidedAt: r['decided_at'] ? new Date(String(r['decided_at'])).toISOString() : null,
+          decisionRemarks: (r['decision_remarks'] as string) ?? null,
+          createdAt: new Date(String(r['created_at'])).toISOString(),
+          events: eventsByReq.get(String(r['id'])) ?? [],
+          version: Number(r['version']),
+        };
+      }),
+    );
+
+    this.store.leaveRequests.splice(
+      0,
+      this.store.leaveRequests.length,
+      ...leaveRes.rows.map((r) => {
+        const reqUid = String(r['requester_user_id']);
+        const sid = String(r['section_id']);
+        return {
+          id: String(r['id']),
+          kind: 'leave' as const,
+          semesterId: String(r['semester_id']),
+          sectionId: sid,
+          sectionName: secMap.get(sid)?.name ?? this.store.getSectionName(sid),
+          requesterUserId: reqUid,
+          requesterName: userMap.get(reqUid)?.profile.fullName ?? reqUid,
+          shiftId: String(r['shift_id']),
+          shiftLabel: String(r['shift_id']),
+          leaveType: r['leave_type'] as LeaveRequestDto['leaveType'],
+          reason: String(r['reason']),
+          attachments: [],
+          status: r['status'] as LeaveRequestDto['status'],
+          endorsedBy: (r['endorsed_by'] as string) ?? null,
+          endorsedAt: r['endorsed_at'] ? new Date(String(r['endorsed_at'])).toISOString() : null,
+          decidedBy: (r['decided_by'] as string) ?? null,
+          decidedAt: r['decided_at'] ? new Date(String(r['decided_at'])).toISOString() : null,
+          decisionRemarks: (r['decision_remarks'] as string) ?? null,
+          createdAt: new Date(String(r['created_at'])).toISOString(),
+          events: eventsByReq.get(String(r['id'])) ?? [],
+          version: Number(r['version']),
+        };
+      }),
+    );
+
+    this.store.visitors.splice(
+      0,
+      this.store.visitors.length,
+      ...visRes.rows.map((r) => {
+        const sid = String(r['section_id']);
+        const recUid = String(r['recorded_by_user_id']);
+        return {
+          id: String(r['id']),
+          sectionId: sid,
+          sectionName: secMap.get(sid)?.name ?? this.store.getSectionName(sid),
+          recordedByUserId: recUid,
+          recordedByName: userMap.get(recUid)?.profile.fullName ?? recUid,
+          visitorName: String(r['visitor_name']),
+          visitorIdNumber: (r['visitor_id_number'] as string) ?? null,
+          affiliation: r['affiliation'] as VisitorLogDto['affiliation'],
+          collegeOrOrg: (r['college_or_org'] as string) ?? null,
+          purpose: String(r['purpose']),
           logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
-          depositedAt: new Date(String(r['deposited_at'])).toISOString(),
-          receivedByName: String(r['received_by_name']),
-          returnedAt: r['returned_at'] ? new Date(String(r['returned_at'])).toISOString() : null,
+          checkedInAt: new Date(String(r['checked_in_at'])).toISOString(),
+          checkedOutAt: r['checked_out_at'] ? new Date(String(r['checked_out_at'])).toISOString() : null,
           notes: (r['notes'] as string) ?? null,
           deletedAt: r['deleted_at'] ? new Date(String(r['deleted_at'])).toISOString() : null,
           deletedByUserId: (r['deleted_by_user_id'] as string) ?? null,
           deletedByName: (r['deleted_by_name'] as string) ?? null,
           deleteReason: (r['delete_reason'] as string) ?? null,
           version: Number(r['version']),
-        })),
-      );
-    }
+        };
+      }),
+    );
 
-    if (papRes.rows.length > 0) {
-      this.store.paperLoans.splice(
-        0,
-        this.store.paperLoans.length,
-        ...papRes.rows.map((r) => ({
-          id: String(r['id']),
-          sectionId: String(r['section_id']),
-          sectionName: secMap.get(String(r['section_id']))?.name ?? 'Library Section',
-          paperCode: String(r['paper_code']),
-          paperTitle: String(r['paper_title']),
-          paperAuthors: (r['paper_authors'] as string) ?? null,
-          paperType: r['paper_type'] as PaperLoanDto['paperType'],
-          borrowerName: String(r['borrower_name']),
-          borrowerIdNumber: String(r['borrower_id_number']),
-          borrowerDepartment: (r['borrower_department'] as string) ?? null,
-          collateralIdType: (r['collateral_id_type'] as string) ?? null,
-          status: r['status'] as PaperLoanDto['status'],
-          logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
-          borrowedAt: new Date(String(r['borrowed_at'])).toISOString(),
-          issuedByName: String(r['issued_by_name']),
-          returnedAt: r['returned_at'] ? new Date(String(r['returned_at'])).toISOString() : null,
-          returnConditionNotes: (r['return_condition_notes'] as string) ?? null,
-          deletedAt: r['deleted_at'] ? new Date(String(r['deleted_at'])).toISOString() : null,
-          deletedByUserId: (r['deleted_by_user_id'] as string) ?? null,
-          deletedByName: (r['deleted_by_name'] as string) ?? null,
-          deleteReason: (r['delete_reason'] as string) ?? null,
-          version: Number(r['version']),
-        })),
-      );
-    }
+    this.store.baggage.splice(
+      0,
+      this.store.baggage.length,
+      ...bagRes.rows.map((r) => ({
+        id: String(r['id']),
+        sectionId: String(r['section_id']),
+        sectionName: secMap.get(String(r['section_id']))?.name ?? 'Library Section',
+        visitorLogId: (r['visitor_log_id'] as string) ?? null,
+        ownerName: String(r['owner_name']),
+        ownerIdNumber: String(r['owner_id_number']),
+        lockerOrClaimTag: String(r['locker_or_claim_tag']),
+        itemDescription: (r['item_description'] as string) ?? null,
+        status: r['status'] as BaggageRecordDto['status'],
+        logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
+        depositedAt: new Date(String(r['deposited_at'])).toISOString(),
+        receivedByName: String(r['received_by_name']),
+        returnedAt: r['returned_at'] ? new Date(String(r['returned_at'])).toISOString() : null,
+        notes: (r['notes'] as string) ?? null,
+        deletedAt: r['deleted_at'] ? new Date(String(r['deleted_at'])).toISOString() : null,
+        deletedByUserId: (r['deleted_by_user_id'] as string) ?? null,
+        deletedByName: (r['deleted_by_name'] as string) ?? null,
+        deleteReason: (r['delete_reason'] as string) ?? null,
+        version: Number(r['version']),
+      })),
+    );
+
+    this.store.paperLoans.splice(
+      0,
+      this.store.paperLoans.length,
+      ...papRes.rows.map((r) => ({
+        id: String(r['id']),
+        sectionId: String(r['section_id']),
+        sectionName: secMap.get(String(r['section_id']))?.name ?? 'Library Section',
+        paperCode: String(r['paper_code']),
+        paperTitle: String(r['paper_title']),
+        paperAuthors: (r['paper_authors'] as string) ?? null,
+        paperType: r['paper_type'] as PaperLoanDto['paperType'],
+        borrowerName: String(r['borrower_name']),
+        borrowerIdNumber: String(r['borrower_id_number']),
+        borrowerDepartment: (r['borrower_department'] as string) ?? null,
+        collateralIdType: (r['collateral_id_type'] as string) ?? null,
+        status: r['status'] as PaperLoanDto['status'],
+        logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
+        borrowedAt: new Date(String(r['borrowed_at'])).toISOString(),
+        issuedByName: String(r['issued_by_name']),
+        returnedAt: r['returned_at'] ? new Date(String(r['returned_at'])).toISOString() : null,
+        returnConditionNotes: (r['return_condition_notes'] as string) ?? null,
+        deletedAt: r['deleted_at'] ? new Date(String(r['deleted_at'])).toISOString() : null,
+        deletedByUserId: (r['deleted_by_user_id'] as string) ?? null,
+        deletedByName: (r['deleted_by_name'] as string) ?? null,
+        deleteReason: (r['delete_reason'] as string) ?? null,
+        version: Number(r['version']),
+      })),
+    );
 
     this.store.syncBatches.splice(
       0,
@@ -1104,22 +1167,91 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       })),
     );
 
-    if (chgRes.rows.length > 0) {
-      const ledger: ChangeLedgerEntry[] = [...chgRes.rows].reverse().map((r) => ({
-        changeSeq: Number(r['change_seq']),
-        table: r['table_name'] as ChangeLedgerEntry['table'],
-        id: String(r['record_id']),
-        op: r['op'] as 'upsert' | 'delete',
-        data: (r['data'] as Record<string, unknown>) ?? {},
-        version: Number(r['version']),
-        targetUserIds: (r['target_user_ids'] as string[]) ?? null,
-        targetSectionIds: (r['target_section_ids'] as string[]) ?? null,
-      }));
-      this.store.replaceChangeLedgerFromDb(ledger);
-    }
+    const ledger: ChangeLedgerEntry[] = [...chgRes.rows].reverse().map((r) => ({
+      changeSeq: Number(r['change_seq']),
+      table: r['table_name'] as ChangeLedgerEntry['table'],
+      id: String(r['record_id']),
+      op: r['op'] as 'upsert' | 'delete',
+      data: (r['data'] as Record<string, unknown>) ?? {},
+      version: Number(r['version']),
+      targetUserIds: (r['target_user_ids'] as string[]) ?? null,
+      targetSectionIds: (r['target_section_ids'] as string[]) ?? null,
+    }));
+    this.store.replaceChangeLedgerFromDb(ledger);
 
     for (const k of this.store.trustKeys) {
       this.store.persistence.persistTrustKey(k);
+    }
+
+    try {
+      const [availRes, appRes] = await Promise.all([
+        this.dualDb.query<Record<string, unknown>>(
+          'SELECT * FROM public.available_shift_dates ORDER BY shift_date ASC LIMIT 300',
+        ),
+        this.dualDb.query<Record<string, unknown>>(
+          'SELECT * FROM public.shift_applications ORDER BY created_at DESC LIMIT 300',
+        ),
+      ]);
+
+      const availMap = new Map<string, AvailableShiftDateDto>();
+      const list: AvailableShiftDateDto[] = availRes.rows.map((r) => {
+        const secId = String(r['section_id']);
+        const item: AvailableShiftDateDto = {
+          id: String(r['id']),
+          semesterId: String(r['semester_id']),
+          sectionId: secId,
+          sectionName: secMap.get(secId)?.name ?? this.store.getSectionName(secId),
+          shiftDate: new Date(String(r['shift_date'])).toISOString().slice(0, 10),
+          startTime: String(r['start_time']),
+          endTime: String(r['end_time']),
+          slotsTotal: Number(r['slots_total']),
+          slotsTaken: 0,
+          pendingCount: 0,
+          status: (String(r['status']) as AvailableShiftDateDto['status']) ?? 'open',
+          notes: (r['notes'] as string) ?? null,
+          createdByUserId: String(r['created_by_user_id']),
+          createdByName: String(r['created_by_name']),
+          createdAt: new Date(String(r['created_at'])).toISOString(),
+        };
+        availMap.set(item.id, item);
+        return item;
+      });
+      this.store.availableShiftDates.splice(0, this.store.availableShiftDates.length, ...list);
+
+      this.store.shiftApplications.splice(
+        0,
+        this.store.shiftApplications.length,
+        ...appRes.rows.map((r) => {
+          const avail = availMap.get(String(r['available_date_id']));
+          const secId = String(r['section_id']);
+          const stuId = String(r['student_user_id']);
+          const stu = userMap.get(stuId);
+          return {
+            id: String(r['id']),
+            availableDateId: String(r['available_date_id']),
+            semesterId: String(r['semester_id']),
+            sectionId: secId,
+            sectionName: avail?.sectionName ?? secMap.get(secId)?.name ?? this.store.getSectionName(secId),
+            shiftDate: avail?.shiftDate ?? '',
+            startTime: avail?.startTime ?? '09:00',
+            endTime: avail?.endTime ?? '13:00',
+            studentUserId: stuId,
+            studentName: stu?.profile.fullName ?? stuId,
+            studentUniversityId: stu?.profile.universityId ?? '',
+            notes: (r['notes'] as string) ?? null,
+            status: String(r['status']) as ShiftApplicationDto['status'],
+            decidedBy: (r['decided_by'] as string) ?? null,
+            decidedAt: r['decided_at'] ? new Date(String(r['decided_at'])).toISOString() : null,
+            decisionRemarks: (r['decision_remarks'] as string) ?? null,
+            shiftId: (r['shift_id'] as string) ?? null,
+            createdAt: new Date(String(r['created_at'])).toISOString(),
+          };
+        }),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Available shift dates hydration skipped (${err instanceof Error ? err.message : String(err)}).`,
+      );
     }
 
     await this.writeChain;

@@ -74,10 +74,4 @@ export const routes: Routes = [
     canActivate: [roleGuard(OIC)],
     loadComponent: () => import('./pages/oic/scan/scan.page').then((m) => m.ScanPage),
   },
-  {
-    path: 'task-assign',
-    canActivate: [roleGuard(OIC)],
-    loadComponent: () =>
-      import('./pages/oic/task-assign/task-assign.page').then((m) => m.TaskAssignPage),
-  },
 ];

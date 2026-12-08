@@ -24,7 +24,6 @@ interface UnifiedRequestRow {
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">Request Approval Queue</h1>
-        <div class="vits-muted">Final admin approval or rejection of OIC-endorsed swap and leave requests</div>
       </div>
       <div class="vits-row">
         <select class="admin-select" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">

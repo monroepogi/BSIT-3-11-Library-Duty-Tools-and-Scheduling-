@@ -10,11 +10,19 @@
     <ion-segment [(ngModel)]="kind">
       <ion-segment-button value="Visitor"><ion-label>Visitor</ion-label></ion-segment-button>
       <ion-segment-button value="Baggage"><ion-label>Baggage</ion-label></ion-segment-button>
-      <ion-segment-button value="Paper"><ion-label>Paper</ion-label></ion-segment-button>
+      <ion-segment-button value="Paper"><ion-label>Book / Thesis</ion-label></ion-segment-button>
     </ion-segment>
 
     <ion-input label="Name" label-placement="floating" fill="outline" [(ngModel)]="name"></ion-input>
-    <ion-input label="ID Number (optional)" label-placement="floating" fill="outline" [(ngModel)]="idNumber"></ion-input>
+    <ion-input
+      label="ID Number (optional)"
+      label-placement="floating"
+      fill="outline"
+      inputmode="numeric"
+      pattern="[0-9-]*"
+      [(ngModel)]="idNumber"
+      (ionInput)="onIdNumberInput($event)"
+    ></ion-input>
     <ion-input [label]="detailLabel" label-placement="floating" fill="outline" [(ngModel)]="detail"></ion-input>
 
     <ion-button expand="block" [disabled]="!name.trim() || !detail.trim()" (click)="save()">Save entry</ion-button>

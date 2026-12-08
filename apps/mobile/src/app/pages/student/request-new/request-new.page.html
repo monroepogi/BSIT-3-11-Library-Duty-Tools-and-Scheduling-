@@ -14,7 +14,7 @@
 
     <ion-select label="Shift" label-placement="floating" fill="outline" placeholder="Choose a shift" [(ngModel)]="selectedShift">
       @for (s of shifts(); track s.id) {
-        <ion-select-option [value]="s.id">{{ s.shiftDate }} • {{ s.sectionName }}</ion-select-option>
+        <ion-select-option [value]="s.id">{{ s.shiftDate }} • 9:00 AM – 5:00 PM</ion-select-option>
       }
     </ion-select>
 
@@ -36,6 +36,9 @@
     <ion-textarea label="Reason" label-placement="floating" fill="outline" [autoGrow]="true" [(ngModel)]="reason"></ion-textarea>
 
     @if (kind === 'Leave') {
+      <div class="vits-muted">
+        Submitting leave frees up this duty day immediately so you can choose another open day from Home.
+      </div>
       <input #file type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden (change)="onFile($event)" />
       <ion-button fill="outline" (click)="file.click()">
         <ion-icon slot="start" name="attach-outline"></ion-icon>

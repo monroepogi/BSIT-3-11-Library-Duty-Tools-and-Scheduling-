@@ -27,7 +27,7 @@
         }
       </div>
 
-      @if (auth.role() === 'STUDENT') {
+      @if (auth.role() === 'STUDENT' && s.status === 'scheduled') {
         <ion-button expand="block" fill="outline" (click)="requestChange()">Request swap or leave</ion-button>
       }
       @if (auth.role() === 'OIC' && !s.signedOffAt) {

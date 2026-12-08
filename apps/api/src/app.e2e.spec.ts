@@ -27,6 +27,13 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
 
   beforeAll(async () => {
     process.env['NODE_ENV'] = 'test';
+    if (process.env['VITS_E2E_LIVE_DB'] !== 'true') {
+      process.env['DATABASE_URL_PRIMARY'] = '';
+      process.env['DATABASE_URL_BACKUP'] = '';
+      process.env['SUPABASE_URL'] = '';
+      process.env['SUPABASE_SECRET_KEY'] = '';
+      process.env['SUPABASE_SERVICE_ROLE_KEY'] = '';
+    }
     app = await NestFactory.create(AppModule, { logger: false });
     await configureVitsApp(app, false);
     await app.init();
@@ -194,6 +201,41 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .send(pushBody)
       .expect(200);
     expect((push1.body as SyncPushResponseDto).results[0].status).toBe('applied');
+
+    // Artificial Time-Out override records custom timestamp without triggering clock_drift
+    const outQr = signStudentQrPayload(studentCert, studentKeys.privateKeyB64, now, 'nonce-e2e-out');
+    const outReceipt = signOicAttendanceReceipt(oicCert, outQr, 'OUT', oicKeys.privateKeyB64, {
+      oicTs: now,
+      oicMonoMs: 50_100,
+      bootId: 'boot-oic-1',
+    });
+    const customOutIso = new Date(now + 4 * 3600_000).toISOString();
+    const discBeforeOverride = store.discrepancies.length;
+    const overrideRes = await request(app.getHttpServer())
+      .post('/v1/sync/push')
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({
+        batchId: 'batch-e2e-override',
+        deviceId: 'oic-dev-1',
+        clientSentWallTs: new Date(now).toISOString(),
+        clientSentMonoMs: 50_600,
+        bootId: 'boot-oic-1',
+        ops: [
+          {
+            opId: 'op-att-override-out',
+            type: 'attendance.scan',
+            entityId: 'shf-today-maria',
+            payload: { receipt: outReceipt, overrideTimeIso: customOutIso },
+            createdWallTs: new Date(now).toISOString(),
+            createdMonoMs: 50_100,
+            bootId: 'boot-oic-1',
+          },
+        ],
+      })
+      .expect(200);
+    expect((overrideRes.body as SyncPushResponseDto).results[0].status).toBe('applied');
+    expect(store.discrepancies.length).toBe(discBeforeOverride);
+    expect(store.shifts.find((s) => s.id === 'shf-today-maria')?.attendance.checkOutAt).toBe(customOutIso);
 
     // Replaying the exact same push is idempotent (duplicate -> no-op)
     const push2 = await request(app.getHttpServer())
@@ -408,7 +450,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       })
       .expect(400);
 
-    // 3. Valid leave request -> Admin cannot decide before endorsement -> OIC endorse -> Admin approve
+    // 3. Valid self-service leave request immediately frees the shift day
     const leaveRes = await request(app.getHttpServer())
       .post('/v1/leave-requests')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
@@ -421,27 +463,72 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       })
       .expect(201);
     const leaveId = leaveRes.body.id as string;
+    expect(leaveRes.body.status).toBe('approved');
+    const releasedShift = store.shifts.find((s) => s.id === 'shf-today-maria');
+    expect(releasedShift?.status).toBe('cancelled');
 
+    // 4. Swap request requires partner agreement before OIC endorse -> Admin approve
+    const liamAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'liam.villanueva@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const swapShiftRes = store.shifts.find((s) => s.userId === stuAuth.user.id && s.status !== 'cancelled');
+    const swapShiftId = swapShiftRes?.id ?? 'shf-today-maria';
+    if (swapShiftRes) swapShiftRes.status = 'scheduled';
+
+    const partnerSwapRes = await request(app.getHttpServer())
+      .post('/v1/swap-requests')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({
+        requesterShiftId: swapShiftId,
+        targetUserId: liamAuth.user.id,
+        reason: 'Exam schedule conflict',
+        submitNow: true,
+      })
+      .expect(201);
+    const swapId = partnerSwapRes.body.id as string;
+    expect(partnerSwapRes.body.status).toBe('draft');
+
+    // OIC cannot endorse before partner student agrees
     await request(app.getHttpServer())
-      .patch(`/v1/requests/${leaveId}/decision`)
+      .patch(`/v1/requests/${swapId}/endorse`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ requestKind: 'swap', action: 'endorse', remarks: 'Premature' })
+      .expect(409);
+
+    // Partner student agrees -> transitions to pending_endorsement
+    const agreed = await request(app.getHttpServer())
+      .patch(`/v1/requests/${swapId}/respond`)
+      .set('Authorization', `Bearer ${liamAuth.accessToken}`)
+      .send({ action: 'agree' })
+      .expect(200);
+    expect(agreed.body.status).toBe('pending_endorsement');
+
+    // Admin cannot decide before OIC endorsement
+    await request(app.getHttpServer())
+      .patch(`/v1/requests/${swapId}/decision`)
       .set('Authorization', `Bearer ${adminAuth.accessToken}`)
-      .send({ requestKind: 'leave', decision: 'approved' })
+      .send({ requestKind: 'swap', decision: 'approved' })
       .expect(409);
 
     const endorsed = await request(app.getHttpServer())
-      .patch(`/v1/requests/${leaveId}/endorse`)
+      .patch(`/v1/requests/${swapId}/endorse`)
       .set('Authorization', `Bearer ${oicAuth.accessToken}`)
-      .send({ requestKind: 'leave', action: 'endorse', remarks: 'Verified cert' })
+      .send({ requestKind: 'swap', action: 'endorse', remarks: 'Verified partner agreement' })
       .expect(200);
     expect(endorsed.body.status).toBe('endorsed');
 
     const approved = await request(app.getHttpServer())
-      .patch(`/v1/requests/${leaveId}/decision`)
+      .patch(`/v1/requests/${swapId}/decision`)
       .set('Authorization', `Bearer ${adminAuth.accessToken}`)
-      .send({ requestKind: 'leave', decision: 'approved', remarks: 'Rest well' })
+      .send({ requestKind: 'swap', decision: 'approved', remarks: 'Approved swap' })
       .expect(200);
     expect(approved.body.status).toBe('approved');
-    expect(approved.body.events.length).toBe(3);
+    expect(approved.body.events.length).toBe(4);
     expect(pushAdapter.sentNotifications.some((n) => n.userId === stuAuth.user.id)).toBe(true);
     expect(store.auditLog.some((a) => a.entityId === leaveId)).toBe(true);
 
@@ -746,6 +833,210 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
         .get(path)
         .set('Authorization', `Bearer ${oicTokens.accessToken}`)
         .expect(403);
+    }
+  });
+
+  it('Available Shift Dates: Figma rules enforce 9am-5pm, 6 slots/day, 20h cap, FCFS confirm & 2-day cancel', async () => {
+    const adminAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'admin')
+        .send({ email: 'admin@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+    const stuAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    // Student cannot open an available date
+    await request(app.getHttpServer())
+      .post('/v1/available-dates')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ shiftDate: '2026-12-15' })
+      .expect(403);
+
+    // Sunday is rejected (400)
+    await request(app.getHttpServer())
+      .post('/v1/available-dates')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ shiftDate: '2026-12-13' })
+      .expect(400);
+
+    // Pick a non-Sunday date >= 5 days from now
+    let futureWeekday = '2026-12-16';
+    for (let offset = 5; offset <= 10; offset += 1) {
+      const candidate = new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      if (new Date(`${candidate}T00:00:00Z`).getUTCDay() !== 0) {
+        futureWeekday = candidate;
+        break;
+      }
+    }
+
+    // Admin opens a date -> fixed 9:00 AM - 5:00 PM (09:00-17:00) and 6 slots/day
+    const openRes = await request(app.getHttpServer())
+      .post('/v1/available-dates')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ shiftDate: futureWeekday })
+      .expect(201);
+    const availId = openRes.body.date.id as string;
+    expect(openRes.body.date.status).toBe('open');
+    expect(openRes.body.date.startTime).toBe('09:00');
+    expect(openRes.body.date.endTime).toBe('17:00');
+    expect(openRes.body.date.slotsTotal).toBe(6);
+
+    // First-come, first-served confirmation automatically schedules the 8-hour shift
+    const appRes = await request(app.getHttpServer())
+      .post('/v1/shift-applications')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ availableDateId: availId, notes: 'Ready for duty' })
+      .expect(201);
+    const appId = appRes.body.application.id as string;
+    expect(appRes.body.application.status).toBe('approved');
+    expect(appRes.body.createdShift.shiftDate).toBe(futureWeekday);
+    expect(appRes.body.createdShift.durationMinutes).toBe(480);
+
+    await request(app.getHttpServer())
+      .post('/v1/shift-applications')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ availableDateId: availId })
+      .expect(409);
+
+    // Student sees confirmed shift in /v1/me/shifts
+    const myShiftsRes = await request(app.getHttpServer())
+      .get('/v1/me/shifts')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(myShiftsRes.body.shifts.some((s: { id: string }) => s.id === appRes.body.createdShift.id)).toBe(true);
+
+    // Cancelling >= 2 days before duty succeeds and frees the shift slot
+    const cancelRes = await request(app.getHttpServer())
+      .post(`/v1/shift-applications/${appId}/cancel`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(cancelRes.body.application.status).toBe('cancelled');
+    const releasedShift = store.shifts.find((s) => s.id === appRes.body.createdShift.id);
+    expect(releasedShift?.status).toBe('cancelled');
+  });
+
+  it('Admin can edit a student renderedMinutes and reflect across users, summary, and compliance report', async () => {
+    const adminAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'admin')
+        .send({ email: 'admin@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const stuAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const patchRes = await request(app.getHttpServer())
+      .patch(`/v1/admin/users/${stuAuth.user.id}`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ renderedMinutes: 750 })
+      .expect(200);
+    expect(patchRes.body.renderedMinutes).toBe(750);
+
+    const usersRes = await request(app.getHttpServer())
+      .get('/v1/admin/users')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    const updatedUser = usersRes.body.users.find((u: { id: string }) => u.id === stuAuth.user.id);
+    expect(updatedUser.renderedMinutes).toBe(750);
+
+    const summaryRes = await request(app.getHttpServer())
+      .get('/v1/me/hours-summary')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(summaryRes.body.renderedMinutes).toBe(750);
+
+    const reportRes = await request(app.getHttpServer())
+      .get('/v1/admin/reports/compliance')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    expect(reportRes.body.totalRenderedHours).toBeGreaterThanOrEqual(12.5);
+  });
+
+  it('Enforces past-date rejection, in_progress swap/leave lock, and numeric-hyphen ID validation', async () => {
+    const adminAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'admin')
+        .send({ email: 'admin@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const stuAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const liamAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'liam.villanueva@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    await request(app.getHttpServer())
+      .post('/v1/available-dates')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ shiftDate: '2020-01-08' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/v1/admin/users')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({
+        universityId: 'ABC-123!',
+        email: 'badid@university.edu',
+        fullName: 'Bad Id User',
+        role: 'student',
+        department: 'CEIT',
+      })
+      .expect(400);
+
+    const activeShift = store.shifts.find((s) => s.userId === stuAuth.user.id);
+    if (activeShift) {
+      const prevStatus = activeShift.status;
+      activeShift.status = 'in_progress';
+
+      await request(app.getHttpServer())
+        .post('/v1/swap-requests')
+        .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+        .send({
+          requesterShiftId: activeShift.id,
+          targetUserId: liamAuth.user.id,
+          reason: 'Should fail while on duty',
+          submitNow: true,
+        })
+        .expect(409);
+
+      await request(app.getHttpServer())
+        .post('/v1/leave-requests')
+        .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+        .send({
+          shiftId: activeShift.id,
+          leaveType: 'sick',
+          reason: 'Should fail while on duty',
+          submitNow: true,
+        })
+        .expect(409);
+
+      activeShift.status = prevStatus;
     }
   });
 });

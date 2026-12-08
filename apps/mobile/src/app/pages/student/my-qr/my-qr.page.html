@@ -9,18 +9,18 @@
   <div class="vits-page vits-stack vits-center-text">
     <div class="vits-card">
       <strong>{{ auth.userName() }}</strong>
-      <div class="vits-muted">Show this rotating Ed25519-signed QR to your OIC to Time-In or Time-Out.</div>
     </div>
 
     @if (error()) {
       <div class="vits-banner bad" role="alert">{{ error() }}</div>
+      <ion-button fill="outline" size="small" (click)="regenerate()">Retry</ion-button>
     } @else {
       <div class="vits-qr">
         <canvas #qrCanvas width="240" height="240"></canvas>
       </div>
 
       <div class="vits-bar"><span [style.width.%]="(seconds() / 30) * 100"></span></div>
-      <p class="vits-muted">New signed code in {{ seconds() }}s • Works 100% offline.</p>
+      <p class="vits-muted">Refreshes in {{ seconds() }}s</p>
 
       <ion-button fill="outline" size="small" (click)="copyPayload()">
         Copy QR Payload (Browser Test)

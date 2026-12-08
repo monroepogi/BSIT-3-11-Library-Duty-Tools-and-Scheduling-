@@ -16,12 +16,18 @@ interface NavItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="admin-shell">
+      @if (sidebarOpen()) {
+        <div
+          class="admin-sidebar-backdrop"
+          aria-hidden="true"
+          (click)="sidebarOpen.set(false)"
+        ></div>
+      }
       <aside class="admin-sidebar" [class.open]="sidebarOpen()">
         <div class="admin-brand">
           <div class="admin-brand-mark"><img src="vits-logo.png" alt="VITS" /></div>
           <div>
             <div class="admin-brand-title">VITS Admin</div>
-            <div class="admin-brand-sub">Library Portal (Web Only)</div>
           </div>
         </div>
 
@@ -38,7 +44,7 @@ interface NavItem {
           }
         </nav>
 
-        <div>
+        <div class="admin-sidebar-user">
           <div class="vits-muted" style="color: var(--vits-on-primary); opacity: 0.85;">
             {{ auth.currentUser()?.fullName }}
           </div>
@@ -96,15 +102,14 @@ export class AdminShellComponent {
 
   readonly navItems: NavItem[] = [
     { label: 'Dashboard', path: '/dashboard', section: 'overview' },
-    { label: 'Users & CSV Import', path: '/users', section: 'management' },
-    { label: 'Semesters & Caps', path: '/semesters', section: 'management' },
-    { label: 'Library Sections', path: '/sections', section: 'management' },
-    { label: 'Schedule Timetable', path: '/schedule', section: 'management' },
-    { label: 'Request Approvals', path: '/requests', section: 'management' },
-    { label: 'Sync Batches', path: '/sync-audit', section: 'compliance' },
+    { label: 'Users', path: '/users', section: 'management' },
+    { label: 'Semesters', path: '/semesters', section: 'management' },
+    { label: 'Schedule', path: '/schedule', section: 'management' },
+    { label: 'Requests', path: '/requests', section: 'management' },
+    { label: 'Sync Audit', path: '/sync-audit', section: 'compliance' },
     { label: 'Discrepancies', path: '/discrepancies', section: 'compliance' },
-    { label: 'Compliance Reports', path: '/reports', section: 'compliance' },
-    { label: 'OLAP Analytics', path: '/analytics', section: 'compliance' },
+    { label: 'Reports', path: '/reports', section: 'compliance' },
+    { label: 'Analytics', path: '/analytics', section: 'compliance' },
   ];
 
   retryConnection(): void {

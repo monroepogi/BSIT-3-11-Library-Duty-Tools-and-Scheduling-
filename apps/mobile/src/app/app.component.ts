@@ -4,7 +4,8 @@ import { addIcons } from 'ionicons';
 import {
   homeOutline, calendarOutline, clipboardOutline, mailOutline, personOutline, bookOutline,
   qrCodeOutline, scanOutline, add, checkmarkCircleOutline, cloudOfflineOutline, syncOutline,
-  attachOutline, logOutOutline, timeOutline, schoolOutline, shieldCheckmarkOutline, chevronForward
+  attachOutline, logOutOutline, timeOutline, shieldCheckmarkOutline, chevronForward,
+  cameraOutline, closeOutline
 } from 'ionicons/icons';
 
 @Component({
@@ -18,7 +19,8 @@ export class AppComponent {
     addIcons({
       homeOutline, calendarOutline, clipboardOutline, mailOutline, personOutline, bookOutline,
       qrCodeOutline, scanOutline, add, checkmarkCircleOutline, cloudOfflineOutline, syncOutline,
-      attachOutline, logOutOutline, timeOutline, schoolOutline, shieldCheckmarkOutline, chevronForward
+      attachOutline, logOutOutline, timeOutline, shieldCheckmarkOutline, chevronForward,
+      cameraOutline, closeOutline
     });
   }
 }

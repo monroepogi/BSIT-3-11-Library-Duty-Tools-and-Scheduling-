@@ -1,14 +1,11 @@
 /* Shared VITS design tokens & utilities (libs/shared-ui/styles) */
 @use 'index';
 
-/* Core CSS required for Ionic components */
-@import '@ionic/angular/css/core.css';
-@import '@ionic/angular/css/normalize.css';
-@import '@ionic/angular/css/structure.css';
-@import '@ionic/angular/css/typography.css';
-@import '@ionic/angular/css/display.css';
-@import '@ionic/angular/css/padding.css';
-@import '@ionic/angular/css/flex-utils.css';
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
 /* ===== Desktop-specific Admin Web Portal styles (consumes --vits-* tokens) =====
    Look & feel follows the VITS Figma prototype: dark ink sidebar, gradient active
@@ -118,9 +115,8 @@ body {
 }
 
 .admin-nav-link.active {
-  background: var(--vits-gradient);
+  background: var(--vits-primary);
   color: var(--vits-on-primary);
-  box-shadow: var(--vits-shadow-brand);
   opacity: 1;
 }
 
@@ -141,12 +137,61 @@ body {
   min-height: 72px;
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--vits-space-4);
   position: sticky;
   top: 0;
   z-index: 20;
+}
+
+.admin-sidebar-user {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.admin-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 17, 24, 0.45);
+  z-index: 50;
+}
+
+.admin-main,
+.admin-sidebar,
+.admin-table-wrap,
+.admin-timetable,
+.admin-modal {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(25, 29, 36, 0.22) transparent;
+}
+
+.admin-main::-webkit-scrollbar,
+.admin-sidebar::-webkit-scrollbar,
+.admin-table-wrap::-webkit-scrollbar,
+.admin-timetable::-webkit-scrollbar,
+.admin-modal::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-main::-webkit-scrollbar-thumb,
+.admin-sidebar::-webkit-scrollbar-thumb,
+.admin-table-wrap::-webkit-scrollbar-thumb,
+.admin-timetable::-webkit-scrollbar-thumb,
+.admin-modal::-webkit-scrollbar-thumb {
+  background: rgba(25, 29, 36, 0.22);
+  border-radius: 999px;
+}
+
+.admin-main::-webkit-scrollbar-track,
+.admin-sidebar::-webkit-scrollbar-track,
+.admin-table-wrap::-webkit-scrollbar-track,
+.admin-timetable::-webkit-scrollbar-track,
+.admin-modal::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .admin-content {
@@ -297,14 +342,13 @@ body {
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
-  background: var(--vits-gradient);
+  background: var(--vits-primary);
   color: var(--vits-on-primary);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
 .admin-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: var(--vits-shadow-brand);
+  opacity: 0.92;
 }
 
 .admin-btn:active:not(:disabled) {
@@ -403,6 +447,12 @@ body {
   font-size: 0.82rem;
 }
 
+.admin-chart-bar-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .admin-chart-track {
   height: 8px;
   border-radius: var(--vits-radius-pill);
@@ -412,7 +462,7 @@ body {
 
 .admin-chart-fill {
   height: 100%;
-  background: var(--vits-gradient);
+  background: var(--vits-primary);
   border-radius: var(--vits-radius-pill);
 }
 
@@ -431,6 +481,38 @@ body {
   min-height: 180px;
 }
 
+.admin-timetable-col.closed {
+  background: var(--vits-soft-ink);
+  opacity: 0.55;
+  border-style: dashed;
+  color: var(--vits-muted);
+}
+
+.admin-limit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--vits-space-3);
+}
+
+.admin-limit-card {
+  background: #F8F9FA;
+  border: 1px solid var(--vits-border);
+  border-radius: var(--vits-radius-sm);
+  padding: var(--vits-space-3);
+}
+
+.admin-limit-card strong {
+  display: block;
+  font-size: 1.15rem;
+  margin: 4px 0 2px;
+}
+
+@media (max-width: 900px) {
+  .admin-limit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .admin-slot-card {
   background: var(--vits-soft-blue);
   color: var(--vits-primary);
@@ -440,6 +522,7 @@ body {
   padding: 8px 10px;
   margin-top: 8px;
   font-size: 0.78rem;
+  overflow-wrap: anywhere;
 }
 
 .admin-slot-card .vits-muted {
@@ -453,10 +536,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: var(--vits-space-5);
-  background:
-    radial-gradient(circle at 82% 14%, rgba(254, 140, 33, 0.28), transparent 24%),
-    radial-gradient(circle at 14% 86%, rgba(76, 54, 187, 0.25), transparent 30%),
-    linear-gradient(145deg, #DFE6ED, #EEEAFB);
+  background: var(--vits-bg);
 }
 
 .admin-login-card {
@@ -511,5 +591,15 @@ body {
   }
   .admin-content {
     padding: var(--vits-space-4);
+  }
+}
+
+@media (max-width: 600px) {
+  .admin-kpi-grid,
+  .admin-limit-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-page-title {
+    font-size: 1.4rem;
   }
 }

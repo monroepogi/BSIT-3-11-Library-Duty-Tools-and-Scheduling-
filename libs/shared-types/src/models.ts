@@ -46,6 +46,7 @@ export interface UserProfileDto {
   active: boolean;
   sectionIds: string[];
   sectionNames: string[];
+  renderedMinutes?: number;
 }
 
 export interface LoginRequestDto {
@@ -677,6 +678,7 @@ export interface UpdateUserDto {
   active?: boolean;
   sectionIds?: string[];
   resetPassword?: boolean;
+  renderedMinutes?: number;
 }
 
 export interface CsvImportRowDto {
@@ -991,4 +993,74 @@ export interface InAppNotificationDto {
 export interface InAppNotificationsResponseDto {
   notifications: InAppNotificationDto[];
   unreadCount: number;
+}
+
+export type AvailableShiftDateStatus = 'open' | 'closed';
+export type ShiftApplicationStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface AvailableShiftDateDto {
+  id: string;
+  semesterId: string;
+  sectionId: string;
+  sectionName: string;
+  shiftDate: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  slotsTotal: number;
+  slotsTaken: number;
+  pendingCount: number;
+  status: AvailableShiftDateStatus;
+  notes: string | null;
+  createdByUserId: string;
+  createdByName: string;
+  createdAt: string;
+  myApplicationId?: string | null;
+  myApplicationStatus?: ShiftApplicationStatus | null;
+}
+
+export interface CreateAvailableShiftDateDto {
+  semesterId?: string;
+  sectionId?: string;
+  shiftDate: string;
+  startTime?: string;
+  endTime?: string;
+  slotsTotal?: number;
+  notes?: string;
+}
+
+export interface UpdateAvailableShiftDateDto {
+  status?: AvailableShiftDateStatus;
+  slotsTotal?: number;
+  notes?: string | null;
+}
+
+export interface ShiftApplicationDto {
+  id: string;
+  availableDateId: string;
+  semesterId: string;
+  sectionId: string;
+  sectionName: string;
+  shiftDate: string;
+  startTime: string;
+  endTime: string;
+  studentUserId: string;
+  studentName: string;
+  studentUniversityId: string;
+  notes: string | null;
+  status: ShiftApplicationStatus;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionRemarks: string | null;
+  shiftId: string | null;
+  createdAt: string;
+}
+
+export interface CreateShiftApplicationDto {
+  availableDateId: string;
+  notes?: string;
+}
+
+export interface DecideShiftApplicationDto {
+  action: 'approve' | 'reject';
+  remarks?: string;
 }

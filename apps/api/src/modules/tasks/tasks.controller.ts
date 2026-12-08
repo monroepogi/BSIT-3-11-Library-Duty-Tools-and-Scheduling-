@@ -68,9 +68,9 @@ export class TasksController {
     const tasks = this.store.tasks.filter((t) => {
       if (shiftId && t.shiftId !== shiftId) return false;
       if (user.role === 'admin' || user.role === 'oic') {
-        return user.role === 'admin' || user.sectionIds.includes(t.sectionId);
+        return true;
       }
-      return t.assignedToUserId === user.id;
+      return !t.assignedToUserId || t.assignedToUserId === user.id;
     });
     return { tasks };
   }
@@ -82,17 +82,14 @@ export class TasksController {
     @Body() dto: CreateTaskInputDto,
   ): TaskDto {
     const shift = this.store.shifts.find((s) => s.id === dto.shiftId);
-    const sectionId = shift?.sectionId ?? user.sectionIds[0] ?? 'sec-reserve';
-    if (!user.sectionIds.includes(sectionId)) {
-      throw new VitsHttpException(403, 'SECTION_MISMATCH', 'OIC cannot assign tasks outside their sections.');
-    }
+    const sectionId = shift?.sectionId ?? this.store.sections[0]?.id ?? 'sec-periodicals';
 
     const assignee = dto.assignedToUserId ? this.store.findUserById(dto.assignedToUserId)?.profile : undefined;
     const task: TaskDto = {
       id: dto.id ?? `tsk-${randomUUID()}`,
       shiftId: dto.shiftId,
       sectionId,
-      sectionName: this.store.getSectionName(sectionId),
+      sectionName: 'Main Library',
       category: dto.category,
       assignedToUserId: assignee?.id ?? shift?.userId ?? null,
       assignedToName: assignee?.fullName ?? shift?.userFullName ?? null,
@@ -131,7 +128,7 @@ export class TasksController {
     if (dto.status === 'verified' && user.role !== 'oic') {
       throw new VitsHttpException(403, 'AUTH_INSUFFICIENT_ROLE', 'Only OICs can verify completed tasks.');
     }
-    if (user.role === 'student' && task.assignedToUserId !== user.id) {
+    if (user.role === 'student' && task.assignedToUserId && task.assignedToUserId !== user.id) {
       throw new VitsHttpException(403, 'AUTH_INSUFFICIENT_ROLE', 'You can only update your own tasks.');
     }
 
@@ -163,9 +160,6 @@ export class TasksController {
     const shift = this.store.shifts.find((s) => s.id === id);
     if (!shift) {
       throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Shift not found.');
-    }
-    if (!user.sectionIds.includes(shift.sectionId)) {
-      throw new VitsHttpException(403, 'SECTION_MISMATCH', 'Shift belongs to another section.');
     }
     if (shift.signedOffAt) {
       throw new VitsHttpException(409, 'SHIFT_ALREADY_SIGNED_OFF', 'Shift has already been signed off.');

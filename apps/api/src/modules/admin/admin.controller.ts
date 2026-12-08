@@ -51,6 +51,8 @@ import { DualDatabaseHealth, DualSupabaseService } from '../../database/dual-sup
 import { InMemoryApiStore } from '../../repositories/in-memory.store';
 import { RequestsService } from '../requests/requests.controller';
 
+const ID_FORMAT_REGEX = /^[0-9-]+$/;
+
 const VALID_DAYS_OF_WEEK: Readonly<Record<string, ScheduleTemplateDto['dayOfWeek']>> = {
   mon: 'Mon',
   monday: 'Mon',
@@ -64,8 +66,6 @@ const VALID_DAYS_OF_WEEK: Readonly<Record<string, ScheduleTemplateDto['dayOfWeek
   friday: 'Fri',
   sat: 'Sat',
   saturday: 'Sat',
-  sun: 'Sun',
-  sunday: 'Sun',
 };
 
 @ApiTags('admin')
@@ -82,7 +82,15 @@ export class AdminController {
 
   @Get('users')
   listUsers(): { users: UserProfileDto[] } {
-    return { users: this.store.users.map((u) => u.profile) };
+    return {
+      users: this.store.users.map((u) => ({
+        ...u.profile,
+        renderedMinutes:
+          this.store.hoursByUserId.get(u.profile.id)?.renderedMinutes ??
+          u.profile.renderedMinutes ??
+          0,
+      })),
+    };
   }
 
   @Post('users')
@@ -91,6 +99,13 @@ export class AdminController {
     const universityId = (body.universityId ?? '').trim();
     if (!email || !body.fullName?.trim() || !universityId) {
       throw new VitsHttpException(400, 'VALIDATION_ERROR', 'universityId, fullName, and email are required.');
+    }
+    if (!ID_FORMAT_REGEX.test(universityId)) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'University ID may only contain numbers and hyphens (-).',
+      );
     }
     if (this.store.findUserByEmail(email)) {
       throw new VitsHttpException(409, 'CONFLICT_DUPLICATE', `User with email ${email} already exists.`);
@@ -132,7 +147,11 @@ export class AdminController {
   }
 
   @Patch('users/:id')
-  updateUser(@Param('id') id: string, @Body() body: UpdateUserDto): CreateUserResponseDto {
+  updateUser(
+    @Param('id') id: string,
+    @Body() body: UpdateUserDto,
+    @CurrentUser() admin: UserProfileDto,
+  ): CreateUserResponseDto {
     const record = this.store.findUserById(id);
     if (!record) {
       throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'User not found.');
@@ -141,6 +160,13 @@ export class AdminController {
       const uid = body.universityId.trim();
       if (!uid) {
         throw new VitsHttpException(400, 'VALIDATION_ERROR', 'universityId cannot be empty.');
+      }
+      if (!ID_FORMAT_REGEX.test(uid)) {
+        throw new VitsHttpException(
+          400,
+          'VALIDATION_ERROR',
+          'University ID may only contain numbers and hyphens (-).',
+        );
       }
       const existingUid = this.store.users.find(
         (u) => u.profile.universityId.toLowerCase() === uid.toLowerCase() && u.profile.id !== id,
@@ -173,6 +199,38 @@ export class AdminController {
       record.profile.sectionIds = body.sectionIds;
       record.profile.sectionNames = body.sectionIds.map((s) => this.store.getSectionName(s));
     }
+    if (body.renderedMinutes !== undefined) {
+      const parsedMinutes = Number(body.renderedMinutes);
+      if (!Number.isFinite(parsedMinutes) || parsedMinutes < 0 || parsedMinutes > 60000) {
+        throw new VitsHttpException(
+          400,
+          'VALIDATION_ERROR',
+          'renderedMinutes must be a finite number between 0 and 60000.',
+        );
+      }
+      const mins = Math.round(parsedMinutes);
+      record.profile.renderedMinutes = mins;
+      const activeSem =
+        this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
+      const existingHours = this.store.hoursByUserId.get(id);
+      this.store.hoursByUserId.set(id, {
+        semesterId: existingHours?.semesterId ?? activeSem?.id ?? 'sem-2026-1',
+        semesterName: existingHours?.semesterName ?? activeSem?.name ?? '1st Semester AY 2026–2027',
+        renderedMinutes: mins,
+        weeklyRenderedMinutes: existingHours?.weeklyRenderedMinutes ?? mins,
+        approvedLeaveMinutes: existingHours?.approvedLeaveMinutes ?? 0,
+        pendingMinutes: existingHours?.pendingMinutes ?? 0,
+        semesterCapMinutes: (this.store.hourCap.semesterMaxHours || 20) * 60,
+        weeklyCapMinutes: (this.store.hourCap.weeklyMaxHours || 12) * 60,
+      });
+      this.store.appendAudit(
+        admin,
+        'user.rendered_hours_updated',
+        'user',
+        id,
+        `Updated rendered minutes for ${record.profile.fullName} to ${mins}.`,
+      );
+    }
     let generatedPassword: string | undefined;
     if (body.resetPassword) {
       generatedPassword = generateTempPassword();
@@ -181,6 +239,10 @@ export class AdminController {
     this.store.persistence.persistUser(record);
     return {
       ...record.profile,
+      renderedMinutes:
+        this.store.hoursByUserId.get(id)?.renderedMinutes ??
+        record.profile.renderedMinutes ??
+        0,
       ...(generatedPassword ? { generatedPassword } : {}),
     };
   }
@@ -200,6 +262,13 @@ export class AdminController {
       }
       const email = row.email.trim().toLowerCase();
       const universityId = row.universityId.trim();
+      if (!ID_FORMAT_REGEX.test(universityId)) {
+        rowErrors.push({
+          rowNumber: row.rowNumber,
+          error: 'University ID may only contain numbers and hyphens (-).',
+        });
+        continue;
+      }
       if (this.store.findUserByEmail(email)) {
         rowErrors.push({ rowNumber: row.rowNumber, error: `Duplicate email: ${email}` });
         continue;
@@ -347,7 +416,7 @@ export class AdminController {
       throw new VitsHttpException(
         400,
         'VALIDATION_ERROR',
-        'dayOfWeek must be Mon, Tue, Wed, Thu, Fri, Sat, or Sun.',
+        'dayOfWeek must be Mon, Tue, Wed, Thu, Fri, or Sat (Sundays are closed).',
       );
     }
     const sec = this.store.sections.find((s) => s.id === body.sectionId);

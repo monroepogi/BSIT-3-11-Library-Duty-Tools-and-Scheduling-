@@ -3,9 +3,11 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '@vits/shared-network';
 import type {
   AnalyticsTimeGrain,
+  AvailableShiftDateDto,
   BulkCsvImportResultDto,
   ComplianceExportResponseDto,
   ComplianceReportDto,
+  CreateAvailableShiftDateDto,
   CreateScheduleTemplateDto,
   CreateSectionDto,
   CreateSemesterDto,
@@ -13,6 +15,7 @@ import type {
   CreateUserResponseDto,
   CsvImportRowDto,
   DecideRequestDto,
+  DecideShiftApplicationDto,
   DiscrepancyDto,
   DualDatabaseHealthDto,
   HourCapDto,
@@ -22,8 +25,11 @@ import type {
   ScheduleTemplateDto,
   SectionDto,
   SemesterDto,
+  ShiftApplicationDto,
+  ShiftDto,
   SwapRequestDto,
   SyncBatchDto,
+  UpdateAvailableShiftDateDto,
   UpdateUserDto,
   UserProfileDto,
   WarehouseAttendanceIntegrityResponseDto,
@@ -52,7 +58,11 @@ export function parseUsersCsv(csvText: string): CsvImportRowDto[] {
     const [universityId = '', fullName = '', email = '', role = '', department = ''] = cols;
     const errors: string[] = [];
 
-    if (!universityId) errors.push('Missing university ID');
+    if (!universityId) {
+      errors.push('Missing university ID');
+    } else if (!/^[0-9-]+$/.test(universityId)) {
+      errors.push('University ID may only contain numbers and hyphens (-)');
+    }
     if (!fullName) errors.push('Missing full name');
     if (!email || !email.includes('@')) errors.push('Invalid email address');
     if (!VALID_ROLES.has(role.toLowerCase())) {
@@ -122,7 +132,11 @@ export function parseUsersJson(jsonText: string): CsvImportRowDto[] {
     const department = String(item['department'] ?? '').trim();
     const errors: string[] = [];
 
-    if (!universityId) errors.push('Missing university ID');
+    if (!universityId) {
+      errors.push('Missing university ID');
+    } else if (!/^[0-9-]+$/.test(universityId)) {
+      errors.push('University ID may only contain numbers and hyphens (-)');
+    }
     if (!fullName) errors.push('Missing full name');
     if (!email || !email.includes('@')) errors.push('Invalid email address');
     if (!VALID_ROLES.has(role)) {
@@ -427,6 +441,62 @@ export class AdminApiService {
         target ? { target } : {},
         { endpointGroup: 'admin' },
       ),
+    );
+  }
+
+  getAvailableDates(): Promise<{ dates: AvailableShiftDateDto[] }> {
+    return firstValueFrom(
+      this.api.get<{ dates: AvailableShiftDateDto[] }>('/available-dates', { endpointGroup: 'roster' }),
+    );
+  }
+
+  createAvailableDate(dto: CreateAvailableShiftDateDto): Promise<{ date: AvailableShiftDateDto }> {
+    return firstValueFrom(
+      this.api.post<CreateAvailableShiftDateDto, { date: AvailableShiftDateDto }>(
+        '/available-dates',
+        dto,
+        { endpointGroup: 'roster' },
+      ),
+    );
+  }
+
+  updateAvailableDate(
+    id: string,
+    dto: UpdateAvailableShiftDateDto,
+  ): Promise<{ date: AvailableShiftDateDto }> {
+    return firstValueFrom(
+      this.api.patch<UpdateAvailableShiftDateDto, { date: AvailableShiftDateDto }>(
+        `/available-dates/${id}`,
+        dto,
+        { endpointGroup: 'roster' },
+      ),
+    );
+  }
+
+  deleteAvailableDate(id: string): Promise<{ deleted: boolean }> {
+    return firstValueFrom(
+      this.api.delete<{ deleted: boolean }>(`/available-dates/${id}`, { endpointGroup: 'roster' }),
+    );
+  }
+
+  getShiftApplications(status?: string): Promise<{ applications: ShiftApplicationDto[] }> {
+    return firstValueFrom(
+      this.api.get<{ applications: ShiftApplicationDto[] }>('/shift-applications', {
+        endpointGroup: 'roster',
+        params: status ? { status } : undefined,
+      }),
+    );
+  }
+
+  decideShiftApplication(
+    id: string,
+    dto: DecideShiftApplicationDto,
+  ): Promise<{ application: ShiftApplicationDto; createdShift: ShiftDto | null }> {
+    return firstValueFrom(
+      this.api.post<
+        DecideShiftApplicationDto,
+        { application: ShiftApplicationDto; createdShift: ShiftDto | null }
+      >(`/shift-applications/${id}/decide`, dto, { endpointGroup: 'roster' }),
     );
   }
 }

@@ -71,14 +71,17 @@ export class RequestNewPage {
 
   readonly shifts = computed(() => {
     const uid = this.auth.currentUser()?.id;
-    return this.shiftsRepo.shifts().filter((s) => s.userId === uid && s.status !== 'completed');
+    return this.shiftsRepo
+      .shifts()
+      .filter((s) => s.userId === uid && s.status === 'scheduled');
   });
 
   readonly colleagueOptions = computed(() => {
     const uid = this.auth.currentUser()?.id;
     const defaults = [
-      { id: 'usr-student-liam', name: 'Liam Villanueva' },
       { id: 'usr-student-maria', name: 'Maria Santos' },
+      { id: 'usr-student-liam', name: 'Liam Villanueva' },
+      { id: 'usr-student-sofia', name: 'Sofia Navarro' },
     ];
     return defaults.filter((c) => c.id !== uid);
   });
@@ -179,7 +182,7 @@ export class RequestNewPage {
         targetShiftId: null,
         targetShiftLabel: null,
         reason: this.reason.trim(),
-        status: 'pending_endorsement',
+        status: 'draft',
         endorsedBy: null,
         endorsedAt: null,
         decidedBy: null,
@@ -218,11 +221,11 @@ export class RequestNewPage {
         leaveType: this.leaveType,
         reason: this.reason.trim(),
         attachments,
-        status: 'pending_endorsement',
-        endorsedBy: null,
-        endorsedAt: null,
-        decidedBy: null,
-        decidedAt: null,
+        status: 'approved',
+        endorsedBy: 'Self-Service Schedule Release',
+        endorsedAt: now,
+        decidedBy: 'Self-Service Schedule Release',
+        decidedAt: now,
         decisionRemarks: null,
         createdAt: now,
         events: [],
@@ -233,7 +236,7 @@ export class RequestNewPage {
         entityType: 'request',
         entityId: id,
         type: 'leave_request.submit',
-        label: `Leave request (${s.sectionName})`,
+        label: `Release shift (${s.shiftDate})`,
         payload: {
           shiftId: s.id,
           leaveType: this.leaveType,
@@ -244,8 +247,16 @@ export class RequestNewPage {
       });
     }
 
-    this.sync.scheduleDebouncedSync();
-    await this.auth.notify(`${this.kind} request saved & queued`);
+    if (this.connectivity.isOnline()) {
+      await this.sync.syncNow().catch(() => undefined);
+    } else {
+      this.sync.scheduleDebouncedSync();
+    }
+    await this.auth.notify(
+      this.kind === 'Leave'
+        ? 'Duty day released — pick another open date on Home'
+        : 'Swap request sent — waiting for partner student agreement',
+    );
     await this.nav.navigateBack('/student/requests');
   }
 }

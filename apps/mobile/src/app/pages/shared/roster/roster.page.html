@@ -1,56 +1,111 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>{{ auth.role() === 'OIC' ? 'Section Roster' : 'My Roster' }}</ion-title>
+    <ion-title>{{ auth.role() === 'OIC' ? 'Calendar' : 'My Roster' }}</ion-title>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true">
-  <div class="vits-page">
+  <div class="vits-page vits-stack">
 
     @if (auth.isOffline()) {
       <div class="vits-banner offline">
-        <ion-icon name="cloud-offline-outline"></ion-icon> Offline mode: reading local cached roster
+        <ion-icon name="cloud-offline-outline"></ion-icon> Offline mode
       </div>
     }
 
-    <div class="vits-days">
-      @for (d of days; track d.dateStr) {
-        <div
-          class="vits-day"
-          role="button"
-          tabindex="0"
-          [class.active]="d.dateStr === selectedDate()"
-          (click)="selectedDate.set(d.dateStr)"
-          (keyup.enter)="selectedDate.set(d.dateStr)"
-        >
-          {{ d.label }}<small>{{ d.dayNum }}</small>
-          @if (hasShift(d.dateStr)) { <div class="vits-dot"></div> }
-        </div>
-      }
-    </div>
+    @if (errorMsg()) {
+      <div class="vits-banner bad" role="alert">{{ errorMsg() }}</div>
+    }
+    @if (feedback()) {
+      <div class="vits-banner duty" role="status">{{ feedback() }}</div>
+    }
 
-    @for (s of dayShifts(); track s.id) {
-      <div
-        class="vits-card tap"
-        role="button"
-        tabindex="0"
-        (click)="open(s.id)"
-        (keyup.enter)="open(s.id)"
-      >
-        <div class="vits-row">
-          <strong>{{ timeLabel(s.startsAt) }} - {{ timeLabel(s.endsAt) }}</strong>
-          <div class="vits-row">
-            @if (s.pendingSync) { <span class="vits-chip warn">Pending sync</span> }
-            <span [class]="'vits-chip ' + chip(s.status)">{{ s.status }}</span>
-          </div>
-        </div>
-        <div class="vits-muted">{{ s.sectionName }} | OIC {{ s.oicName }}</div>
-        @if (auth.role() === 'OIC') {
-          <div class="vits-muted">Student: {{ s.userFullName }}</div>
+    <div class="vits-cal">
+      <div class="vits-cal-header">
+        <ion-button size="small" fill="outline" [disabled]="!canGoPrevMonth()" (click)="shiftRosterMonth(-1)">‹</ion-button>
+        <strong>{{ rosterMonthLabel() }}</strong>
+        <ion-button size="small" fill="outline" (click)="shiftRosterMonth(1)">›</ion-button>
+      </div>
+      <div class="vits-cal-legend">
+        <span><i class="dot-free"></i> Free (0/6)</span>
+        <span><i class="dot-incomplete"></i> Incomplete (1–5/6)</span>
+        <span><i class="dot-full"></i> Full (6/6)</span>
+      </div>
+      <div class="vits-cal-grid">
+        <div class="vits-cal-dow">Mon</div>
+        <div class="vits-cal-dow">Tue</div>
+        <div class="vits-cal-dow">Wed</div>
+        <div class="vits-cal-dow">Thu</div>
+        <div class="vits-cal-dow">Fri</div>
+        <div class="vits-cal-dow">Sat</div>
+        <div class="vits-cal-dow sun">Sun</div>
+        @for (cell of rosterCalendarCells(); track cell.dateStr) {
+          @if (cell.empty) {
+            <div class="vits-cal-day empty"></div>
+          } @else {
+            <button
+              type="button"
+              [class]="'vits-cal-day ' + cell.dayClass"
+              [class.sunday]="cell.isSunday"
+              [class.past]="cell.isPast"
+              [class.confirmed]="cell.confirmed"
+              [class.selected]="!cell.isSunday && !cell.isPast && cell.dateStr === selectedDate()"
+              [disabled]="cell.isSunday || cell.isPast"
+              (click)="selectRosterDate(cell)"
+            >
+              {{ cell.dayNum }}
+            </button>
+          }
         }
       </div>
-    } @empty {
-      <div class="vits-empty">No duty scheduled for this day.</div>
+    </div>
+
+    <div class="vits-card vits-stack">
+      <div class="vits-selected-day">
+        <div>
+          <span [class]="'vits-chip ' + dayStatusTone()">{{ dayStatusLabel() }}</span>
+          <h3 class="vits-heading" style="margin: var(--vits-space-2) 0 0;">{{ selectedDate() }}</h3>
+          <div class="vits-muted">{{ selectedDayCount() }}/6 · 9:00 AM–5:00 PM</div>
+        </div>
+        @if (auth.role() === 'OIC' && !auth.isOffline()) {
+          <div class="vits-row">
+            @if (selectedDayAvail(); as avail) {
+              <ion-button size="small" fill="outline" [disabled]="busy()" (click)="toggleDateStatus(avail)">
+                {{ avail.status === 'open' ? 'Close' : 'Reopen' }}
+              </ion-button>
+              <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="removeAvailableDate(avail.id)">
+                Delete
+              </ion-button>
+            } @else {
+              <ion-button size="small" [disabled]="busy()" (click)="openSelectedDate()">
+                Open Date
+              </ion-button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    @if (dayShifts().length > 0) {
+      <div class="vits-batch-card">
+        <div class="vits-batch-head">
+          <strong>Main Library batch</strong>
+          <span class="vits-muted">{{ dayShifts().length }}/6</span>
+        </div>
+        @for (s of dayShifts(); track s.id) {
+          <button type="button" class="vits-student-row" (click)="open(s.id)">
+            <div class="vits-avatar">{{ initials(s.userFullName) }}</div>
+            <div class="vits-student-row-meta">
+              <strong>{{ auth.role() === 'OIC' ? s.userFullName : timeLabel(s.startsAt) + '–' + timeLabel(s.endsAt) }}</strong>
+              <span class="vits-muted">Main Library · 9:00 AM–5:00 PM</span>
+            </div>
+            <span [class]="'vits-chip ' + chip(s.status)">{{ s.status }}</span>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="vits-empty">No daily batch scheduled.</div>
     }
+
   </div>
 </ion-content>

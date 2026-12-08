@@ -11,7 +11,6 @@ import { AdminAuthService } from '../../core/admin-auth.service';
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">Sync Batches Audit</h1>
-        <div class="vits-muted">Inspect offline batches pushed from Student and OIC mobile devices</div>
       </div>
       <button type="button" class="admin-btn secondary sm" (click)="load()">Refresh</button>
     </div>

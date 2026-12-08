@@ -46,7 +46,6 @@ const SAMPLE_JSON = JSON.stringify(
     <div class="admin-page-header">
       <div>
         <h1 class="admin-page-title">User Management</h1>
-        <div class="vits-muted">Create &amp; edit Student/OIC accounts, assign sections, and import via CSV or JSON</div>
       </div>
       <div class="vits-row">
         <button type="button" class="admin-btn secondary" (click)="openCsvModal()">Bulk Import (CSV / JSON)</button>
@@ -98,7 +97,7 @@ const SAMPLE_JSON = JSON.stringify(
         placeholder="Search name, email, or university ID..."
         [ngModel]="search()"
         (ngModelChange)="search.set($event)"
-        style="min-width: 260px;"
+        style="flex: 1 1 220px; max-width: 360px; min-width: 0;"
       />
       <select class="admin-select" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event)">
         <option value="all">All roles</option>
@@ -128,7 +127,7 @@ const SAMPLE_JSON = JSON.stringify(
               <th>Email / Username</th>
               <th>Role</th>
               <th>Department</th>
-              <th>Sections</th>
+              <th>Rendered Hours</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -141,7 +140,7 @@ const SAMPLE_JSON = JSON.stringify(
                 <td>{{ u.email }}</td>
                 <td><span class="vits-chip info">{{ u.role }}</span></td>
                 <td>{{ u.department }}</td>
-                <td>{{ u.sectionNames.length > 0 ? u.sectionNames.join(', ') : '—' }}</td>
+                <td><strong>{{ renderedHoursLabel(u) }}</strong></td>
                 <td>
                   <span class="vits-chip" [class.ok]="u.active" [class.bad]="!u.active">
                     {{ u.active ? 'Active' : 'Deactivated' }}
@@ -175,7 +174,17 @@ const SAMPLE_JSON = JSON.stringify(
           <form (ngSubmit)="saveUser()">
             <div class="admin-field">
               <label for="u-id">University ID</label>
-              <input id="u-id" class="admin-input" name="universityId" [(ngModel)]="formUniversityId" required />
+              <input
+                id="u-id"
+                class="admin-input"
+                name="universityId"
+                inputmode="numeric"
+                pattern="[0-9-]+"
+                [ngModel]="formUniversityId"
+                (ngModelChange)="onUniversityIdChange($event)"
+                (input)="onUniversityIdInput($event)"
+                required
+              />
             </div>
             <div class="admin-field">
               <label for="u-email">Email / Username</label>
@@ -198,21 +207,19 @@ const SAMPLE_JSON = JSON.stringify(
               <input id="u-dept" class="admin-input" name="department" [(ngModel)]="formDepartment" required />
             </div>
 
-            @if (sections().length > 0) {
+            @if (editingUser() && formRole === 'student') {
               <div class="admin-field">
-                <span class="vits-muted">Assigned Library Sections</span>
-                <div class="vits-row" style="justify-content: flex-start; flex-wrap: wrap; gap: var(--vits-space-2);">
-                  @for (sec of sections(); track sec.id) {
-                    <label style="display: inline-flex; align-items: center; gap: 6px;">
-                      <input
-                        type="checkbox"
-                        [checked]="formSectionIds.includes(sec.id)"
-                        (change)="toggleFormSection(sec.id)"
-                      />
-                      <span>{{ sec.name }}</span>
-                    </label>
-                  }
-                </div>
+                <label for="u-hours">Rendered Hours</label>
+                <input
+                  id="u-hours"
+                  class="admin-input"
+                  type="number"
+                  min="0"
+                  max="1000"
+                  step="0.5"
+                  name="renderedHours"
+                  [(ngModel)]="formRenderedHours"
+                />
               </div>
             }
 
@@ -349,6 +356,7 @@ export class UsersPage implements OnInit {
   formDepartment = '';
   formSectionIds: string[] = [];
   formResetPassword = false;
+  formRenderedHours = 0;
 
   readonly showCsvModal = signal(false);
   readonly importText = signal('');
@@ -406,6 +414,7 @@ export class UsersPage implements OnInit {
     this.formDepartment = '';
     this.formSectionIds = [];
     this.formResetPassword = false;
+    this.formRenderedHours = 0;
     this.showUserModal.set(true);
   }
 
@@ -418,7 +427,14 @@ export class UsersPage implements OnInit {
     this.formDepartment = u.department;
     this.formSectionIds = [...u.sectionIds];
     this.formResetPassword = false;
+    this.formRenderedHours = Math.round(((u.renderedMinutes ?? 0) / 60) * 10) / 10;
     this.showUserModal.set(true);
+  }
+
+  renderedHoursLabel(u: UserProfileDto): string {
+    if (u.role !== 'student') return '—';
+    const hrs = Math.round(((u.renderedMinutes ?? 0) / 60) * 10) / 10;
+    return `${hrs}h`;
   }
 
   toggleFormSection(sectionId: string): void {
@@ -426,6 +442,20 @@ export class UsersPage implements OnInit {
       this.formSectionIds = this.formSectionIds.filter((id) => id !== sectionId);
     } else {
       this.formSectionIds = [...this.formSectionIds, sectionId];
+    }
+  }
+
+  onUniversityIdChange(val: string): void {
+    this.formUniversityId = String(val ?? '').replace(/[^0-9-]/g, '');
+  }
+
+  onUniversityIdInput(ev: Event): void {
+    const input = ev.target as HTMLInputElement | null;
+    if (!input) return;
+    const clean = input.value.replace(/[^0-9-]/g, '');
+    this.formUniversityId = clean;
+    if (input.value !== clean) {
+      input.value = clean;
     }
   }
 
@@ -443,6 +473,13 @@ export class UsersPage implements OnInit {
           department: this.formDepartment,
           sectionIds: this.formSectionIds,
           resetPassword: this.formResetPassword,
+          ...(this.formRole === 'student'
+            ? {
+                renderedMinutes: Math.round(
+                  Math.max(0, Number(this.formRenderedHours || 0)) * 60,
+                ),
+              }
+            : {}),
         });
         if (updated.generatedPassword) {
           this.generatedCredentials.set([

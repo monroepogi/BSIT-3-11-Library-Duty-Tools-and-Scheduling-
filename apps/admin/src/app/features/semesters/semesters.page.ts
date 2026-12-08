@@ -12,8 +12,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
   template: `
     <div class="admin-page-header">
       <div>
-        <h1 class="admin-page-title">Semesters & Hour Caps</h1>
-        <div class="vits-muted">Configure academic terms and weekly/semester student duty hour caps</div>
+        <h1 class="admin-page-title">Semesters &amp; Hour Caps</h1>
       </div>
     </div>
 

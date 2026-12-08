@@ -1,20 +1,53 @@
-import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   getLibraryDateString,
+  type AvailableShiftDateDto,
+  type CreateAvailableShiftDateDto,
+  type CreateShiftApplicationDto,
+  type DecideShiftApplicationDto,
   type HoursSummaryDto,
+  type ShiftApplicationDto,
   type ShiftDto,
+  type UpdateAvailableShiftDateDto,
   type UserProfileDto,
 } from '@vits/shared-types';
+import { VitsHttpException } from '../../common/api-error';
 import { CurrentUser, JwtAuthGuard, Roles, RolesGuard } from '../../common/auth.guards';
+import { FcmPushAdapter } from '../../common/ports';
 import { InMemoryApiStore } from '../../repositories/in-memory.store';
+
+function parseTimeMinutes(hhmm: string): number {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return -1;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return -1;
+  return h * 60 + min;
+}
 
 @ApiTags('roster')
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class RosterController {
-  constructor(@Inject(InMemoryApiStore) private readonly store: InMemoryApiStore) {}
+  constructor(
+    @Inject(InMemoryApiStore) private readonly store: InMemoryApiStore,
+    @Inject(FcmPushAdapter) private readonly notifications: FcmPushAdapter,
+  ) {}
 
   @Get('me/shifts')
   getMyShifts(
@@ -33,37 +66,538 @@ export class RosterController {
 
   @Get('me/hours-summary')
   getMyHoursSummary(@CurrentUser() user: UserProfileDto): HoursSummaryDto {
-    return (
-      this.store.hoursByUserId.get(user.id) ?? {
-        semesterId: 'sem-2026-1',
-        semesterName: '1st Semester AY 2026–2027',
-        renderedMinutes: 0,
-        weeklyRenderedMinutes: 0,
-        approvedLeaveMinutes: 0,
-        pendingMinutes: 0,
-        semesterCapMinutes: 3600,
-        weeklyCapMinutes: 600,
-      }
-    );
+    const existing = this.store.hoursByUserId.get(user.id);
+    if (existing) return existing;
+    const myShifts = this.store.shifts.filter((s) => s.userId === user.id && s.status !== 'cancelled');
+    const renderedMinutes = myShifts.reduce((acc, s) => acc + s.durationMinutes, 0);
+    const capHours = this.store.hourCap?.semesterMaxHours || 20;
+    return {
+      semesterId: this.store.semesters.find((s) => s.isActive)?.id ?? 'sem-2026-1',
+      semesterName: '1st Semester AY 2026–2027',
+      renderedMinutes,
+      weeklyRenderedMinutes: renderedMinutes,
+      approvedLeaveMinutes: 0,
+      pendingMinutes: 0,
+      semesterCapMinutes: capHours * 60,
+      weeklyCapMinutes: (this.store.hourCap?.weeklyMaxHours || 12) * 60,
+    };
   }
 
   @Get('oic/section-roster')
   @Roles('oic', 'admin')
   getSectionRoster(
-    @CurrentUser() user: UserProfileDto,
+    @CurrentUser() _user: UserProfileDto,
     @Query('date') dateParam?: string,
     @Query('section_id') sectionParam?: string,
   ): { date: string; sectionId: string; sectionName: string; shifts: ShiftDto[] } {
     const date = dateParam ?? getLibraryDateString(new Date(), this.store.config.libraryTimezone);
-    const sectionId = sectionParam ?? user.sectionIds[0] ?? 'sec-reserve';
-    const shifts = this.store.shifts.filter(
-      (s) => s.shiftDate === date && (sectionParam ? s.sectionId === sectionId : user.sectionIds.includes(s.sectionId)),
-    );
+    const sectionId = sectionParam ?? this.store.sections[0]?.id ?? 'sec-periodicals';
+    const shifts = dateParam
+      ? this.store.shifts.filter((s) => s.shiftDate === dateParam && s.status !== 'cancelled')
+      : this.store.shifts.filter((s) => s.status !== 'cancelled');
     return {
       date,
       sectionId,
-      sectionName: this.store.getSectionName(sectionId),
+      sectionName: 'Main Library',
       shifts,
+    };
+  }
+
+  // =========================================================================
+  // Available Shift Dates & Student Shift Self-Requests
+  // =========================================================================
+
+  @Get('available-dates')
+  listAvailableDates(
+    @CurrentUser() user: UserProfileDto,
+    @Query('status') statusFilter?: string,
+  ): { dates: AvailableShiftDateDto[] } {
+    const dates = this.store.availableShiftDates
+      .filter((d) => !statusFilter || d.status === statusFilter)
+      .map((d) => this.hydrateAvailableDateCounts(d, user))
+      .sort((a, b) =>
+        a.shiftDate === b.shiftDate
+          ? a.startTime.localeCompare(b.startTime)
+          : a.shiftDate.localeCompare(b.shiftDate),
+      );
+    return { dates };
+  }
+
+  @Post('available-dates')
+  @Roles('admin', 'oic')
+  createAvailableDate(
+    @CurrentUser() user: UserProfileDto,
+    @Body() body: CreateAvailableShiftDateDto,
+  ): { date: AvailableShiftDateDto } {
+    const requestedSectionId = (body.sectionId ?? '').trim();
+    const defaultSectionId =
+      this.store.sections.find((s) => s.active)?.id ?? this.store.sections[0]?.id ?? 'sec-periodicals';
+    const sectionId = requestedSectionId || defaultSectionId;
+    const sec = this.store.sections.find((s) => s.id === sectionId) ?? this.store.sections[0];
+    if (!sec) {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'No active library configuration found.');
+    }
+
+    const shiftDate = (body.shiftDate ?? '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(shiftDate)) {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'shiftDate must use YYYY-MM-DD format.');
+    }
+    const todayIso = getLibraryDateString(new Date(), this.store.config.libraryTimezone);
+    if (shiftDate < todayIso) {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'Past dates cannot be opened.');
+    }
+    if (new Date(`${shiftDate}T00:00:00Z`).getUTCDay() === 0) {
+      throw new VitsHttpException(
+        400,
+        'VALIDATION_ERROR',
+        'Sundays are unavailable for library shifts.',
+      );
+    }
+    if (this.store.availableShiftDates.some((d) => d.shiftDate === shiftDate)) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_DUPLICATE',
+        'This date is already open for library duty.',
+      );
+    }
+
+    // Fixed Figma library duty rules: 9:00 AM – 5:00 PM (09:00-17:00), 1 daily batch of 4–6 students (max 6)
+    const startTime = '09:00';
+    const endTime = '17:00';
+    const slotsTotal = 6;
+
+    const activeSem = this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
+    const semesterId = (body.semesterId ?? activeSem?.id ?? 'sem-2026-1').trim();
+
+    const item: AvailableShiftDateDto = {
+      id: `avail-${randomUUID().slice(0, 10)}`,
+      semesterId,
+      sectionId: sec.id,
+      sectionName: sec.name,
+      shiftDate,
+      startTime,
+      endTime,
+      slotsTotal,
+      slotsTaken: 0,
+      pendingCount: 0,
+      status: 'open',
+      notes: body.notes?.trim() || null,
+      createdByUserId: user.id,
+      createdByName: user.fullName,
+      createdAt: new Date().toISOString(),
+    };
+
+    this.store.availableShiftDates.push(item);
+    this.store.persistence.persistAvailableShiftDate(item);
+    this.store.appendAudit(
+      user,
+      'OPEN_AVAILABLE_SHIFT_DATE',
+      'available_shift_date',
+      item.id,
+      `${sec.name} on ${shiftDate} (${startTime}-${endTime}, ${slotsTotal} slots)`,
+    );
+
+    return { date: this.hydrateAvailableDateCounts(item, user) };
+  }
+
+  @Patch('available-dates/:id')
+  @Roles('admin', 'oic')
+  updateAvailableDate(
+    @CurrentUser() user: UserProfileDto,
+    @Param('id') id: string,
+    @Body() body: UpdateAvailableShiftDateDto,
+  ): { date: AvailableShiftDateDto } {
+    const existing = this.store.availableShiftDates.find((d) => d.id === id);
+    if (!existing) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Available shift date not found.');
+    }
+
+    if (body.status === 'open' || body.status === 'closed') {
+      existing.status = body.status;
+    }
+    if (body.slotsTotal !== undefined) {
+      existing.slotsTotal = 6;
+    }
+    if (body.notes !== undefined) {
+      existing.notes = body.notes?.trim() || null;
+    }
+
+    this.store.persistence.persistAvailableShiftDate(existing);
+    this.store.appendAudit(
+      user,
+      'UPDATE_AVAILABLE_SHIFT_DATE',
+      'available_shift_date',
+      existing.id,
+      `status=${existing.status}, slotsTotal=${existing.slotsTotal}`,
+    );
+    return { date: this.hydrateAvailableDateCounts(existing, user) };
+  }
+
+  @Delete('available-dates/:id')
+  @Roles('admin', 'oic')
+  deleteAvailableDate(
+    @CurrentUser() user: UserProfileDto,
+    @Param('id') id: string,
+  ): { deleted: boolean } {
+    const idx = this.store.availableShiftDates.findIndex((d) => d.id === id);
+    if (idx === -1) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Available shift date not found.');
+    }
+    const existing = this.store.availableShiftDates[idx];
+
+    this.store.availableShiftDates.splice(idx, 1);
+    for (let i = this.store.shiftApplications.length - 1; i >= 0; i--) {
+      if (this.store.shiftApplications[i].availableDateId === id) {
+        this.store.shiftApplications.splice(i, 1);
+      }
+    }
+    this.store.persistence.deleteAvailableShiftDate(id);
+    this.store.appendAudit(
+      user,
+      'DELETE_AVAILABLE_SHIFT_DATE',
+      'available_shift_date',
+      id,
+      `${existing.sectionName} ${existing.shiftDate}`,
+    );
+    return { deleted: true };
+  }
+
+  @Get('shift-applications')
+  listShiftApplications(
+    @CurrentUser() user: UserProfileDto,
+    @Query('status') statusFilter?: string,
+  ): { applications: ShiftApplicationDto[] } {
+    const applications = this.store.shiftApplications.filter((a) => {
+      if (statusFilter && a.status !== statusFilter) return false;
+      if (user.role === 'student') return a.studentUserId === user.id;
+      return true;
+    });
+    return { applications };
+  }
+
+  @Post('shift-applications')
+  @Roles('student')
+  async createShiftApplication(
+    @CurrentUser() user: UserProfileDto,
+    @Body() body: CreateShiftApplicationDto,
+  ): Promise<{ application: ShiftApplicationDto; createdShift: ShiftDto }> {
+    const avail = this.store.availableShiftDates.find((d) => d.id === body.availableDateId);
+    if (!avail) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Available shift date not found.');
+    }
+    const todayIso = getLibraryDateString(new Date(), this.store.config.libraryTimezone);
+    if (avail.shiftDate < todayIso) {
+      throw new VitsHttpException(400, 'VALIDATION_ERROR', 'Past dates cannot be scheduled.');
+    }
+    if (avail.status !== 'open') {
+      throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'This shift date is closed for requests.');
+    }
+
+    const approvedCount = this.countApprovedApplications(avail.id);
+    if (approvedCount >= avail.slotsTotal) {
+      throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'All 6 slots for this daily batch are already filled.');
+    }
+
+    const dupApp = this.store.shiftApplications.find(
+      (a) =>
+        a.availableDateId === avail.id &&
+        a.studentUserId === user.id &&
+        (a.status === 'pending' || a.status === 'approved'),
+    );
+    if (dupApp) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_DUPLICATE',
+        'You have already confirmed or requested this duty date.',
+      );
+    }
+
+    const overlappingShift = this.store.shifts.find(
+      (s) =>
+        s.userId === user.id &&
+        s.shiftDate === avail.shiftDate &&
+        s.status !== 'cancelled',
+    );
+    if (overlappingShift) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_DUPLICATE',
+        'You already have a shift scheduled on that date.',
+      );
+    }
+
+    // Enforce Figma 20-hour semester duty cap (1200 min)
+    const capMinutes = (this.store.hourCap?.semesterMaxHours || 20) * 60;
+    const existingMinutes = this.store.shifts
+      .filter((s) => s.userId === user.id && s.semesterId === avail.semesterId && s.status !== 'cancelled')
+      .reduce((acc, s) => acc + s.durationMinutes, 0);
+    const startMin = parseTimeMinutes(avail.startTime);
+    const endMin = parseTimeMinutes(avail.endTime);
+    const durationMinutes = Math.max(60, endMin - startMin);
+    if (existingMinutes + durationMinutes > capMinutes) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        `Applying exceeds the ${this.store.hourCap?.semesterMaxHours || 20}-hour semester duty cap.`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const sec = this.store.sections.find((s) => s.id === avail.sectionId);
+    const createdShift: ShiftDto = {
+      id: `shf-${randomUUID().slice(0, 10)}`,
+      semesterId: avail.semesterId,
+      sectionId: avail.sectionId,
+      sectionCode: sec?.code ?? 'LIB',
+      sectionName: avail.sectionName,
+      location: 'Main Library',
+      userId: user.id,
+      userFullName: user.fullName,
+      oicName: sec?.oicName ?? 'Duty OIC',
+      shiftDate: avail.shiftDate,
+      startsAt: new Date(`${avail.shiftDate}T${avail.startTime}:00+08:00`).toISOString(),
+      endsAt: new Date(`${avail.shiftDate}T${avail.endTime}:00+08:00`).toISOString(),
+      durationMinutes,
+      roleInShift: 'student',
+      status: 'scheduled',
+      attendance: { checkInAt: null, checkOutAt: null, verificationStatus: 'none' },
+      signedOffBy: null,
+      signedOffAt: null,
+      signoffRemarks: null,
+      version: 1,
+    };
+
+    const application: ShiftApplicationDto = {
+      id: `app-${randomUUID().slice(0, 10)}`,
+      availableDateId: avail.id,
+      semesterId: avail.semesterId,
+      sectionId: avail.sectionId,
+      sectionName: avail.sectionName,
+      shiftDate: avail.shiftDate,
+      startTime: avail.startTime,
+      endTime: avail.endTime,
+      studentUserId: user.id,
+      studentName: user.fullName,
+      studentUniversityId: user.universityId,
+      notes: body.notes?.trim() || null,
+      status: 'approved',
+      decidedBy: 'VITS Auto-Confirm (FCFS)',
+      decidedAt: now,
+      decisionRemarks: 'First-come, first-served confirmation',
+      shiftId: createdShift.id,
+      createdAt: now,
+    };
+
+    this.store.shifts.push(createdShift);
+    this.store.persistence.persistShift(createdShift);
+    this.store.recordChange(
+      'shifts',
+      createdShift.id,
+      'upsert',
+      createdShift as unknown as Record<string, unknown>,
+      createdShift.version,
+      [createdShift.userId],
+      [createdShift.sectionId],
+    );
+
+    this.store.shiftApplications.unshift(application);
+    this.store.persistence.persistShiftApplication(application);
+    this.store.appendAudit(
+      user,
+      'CONFIRM_AVAILABLE_SHIFT',
+      'shift_application',
+      application.id,
+      `${avail.shiftDate} (${avail.startTime}-${avail.endTime}) auto-confirmed FCFS`,
+    );
+
+    await this.notifications.notifyUser(
+      user.id,
+      'Schedule Confirmed',
+      `Your Main Library duty on ${avail.shiftDate} (${avail.startTime}–${avail.endTime}) is confirmed.`,
+      { type: 'shift_confirmed', applicationId: application.id, shiftId: createdShift.id },
+    );
+
+    return { application, createdShift };
+  }
+
+  @Post('shift-applications/:id/cancel')
+  @Roles('student')
+  @HttpCode(200)
+  cancelShiftApplication(
+    @CurrentUser() user: UserProfileDto,
+    @Param('id') id: string,
+  ): { application: ShiftApplicationDto } {
+    const app = this.store.shiftApplications.find((a) => a.id === id);
+    if (!app) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Shift application not found.');
+    }
+    if (app.studentUserId !== user.id) {
+      throw new VitsHttpException(403, 'AUTH_INSUFFICIENT_ROLE', 'Cannot cancel another student’s request.');
+    }
+    if (app.status !== 'pending' && app.status !== 'approved') {
+      throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'This duty schedule cannot be cancelled.');
+    }
+
+    const todayIso = getLibraryDateString(new Date(), this.store.config.libraryTimezone);
+    const daysUntilShift = Math.floor(
+      (new Date(`${app.shiftDate}T00:00:00Z`).getTime() - new Date(`${todayIso}T00:00:00Z`).getTime()) /
+        86_400_000,
+    );
+    if (daysUntilShift < 2) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        'Duty locks within 2 days before the scheduled date.',
+      );
+    }
+
+    app.status = 'cancelled';
+    this.store.persistence.persistShiftApplication(app);
+
+    if (app.shiftId) {
+      const shift = this.store.shifts.find((s) => s.id === app.shiftId);
+      if (shift && shift.status !== 'cancelled') {
+        shift.status = 'cancelled';
+        shift.version += 1;
+        this.store.persistence.persistShift(shift);
+        this.store.recordChange(
+          'shifts',
+          shift.id,
+          'upsert',
+          shift as unknown as Record<string, unknown>,
+          shift.version,
+          [shift.userId],
+          [shift.sectionId],
+        );
+      }
+    }
+
+    return { application: app };
+  }
+
+  @Post('shift-applications/:id/decide')
+  @Roles('admin', 'oic')
+  @HttpCode(200)
+  async decideShiftApplication(
+    @CurrentUser() user: UserProfileDto,
+    @Param('id') id: string,
+    @Body() body: DecideShiftApplicationDto,
+  ): Promise<{ application: ShiftApplicationDto; createdShift: ShiftDto | null }> {
+    const app = this.store.shiftApplications.find((a) => a.id === id);
+    if (!app) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Shift application not found.');
+    }
+    if (app.studentUserId === user.id) {
+      throw new VitsHttpException(403, 'SELF_ACTION_FORBIDDEN', 'Cannot approve or reject your own shift request.');
+    }
+    if (app.status !== 'pending') {
+      throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'Application has already been decided.');
+    }
+
+    const action = body.action === 'approve' ? 'approve' : 'reject';
+    let createdShift: ShiftDto | null = null;
+
+    if (action === 'approve') {
+      const avail = this.store.availableShiftDates.find((d) => d.id === app.availableDateId);
+      if (!avail) {
+        throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Associated shift date no longer exists.');
+      }
+      const approvedCount = this.countApprovedApplications(avail.id);
+      if (approvedCount >= avail.slotsTotal) {
+        throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'All slots for this shift date are already filled.');
+      }
+
+      const sec = this.store.sections.find((s) => s.id === avail.sectionId);
+      const startMin = parseTimeMinutes(avail.startTime);
+      const endMin = parseTimeMinutes(avail.endTime);
+      const durationMinutes = Math.max(60, endMin - startMin);
+
+      createdShift = {
+        id: `shf-${randomUUID().slice(0, 10)}`,
+        semesterId: avail.semesterId,
+        sectionId: avail.sectionId,
+        sectionCode: sec?.code ?? 'LIB',
+        sectionName: avail.sectionName,
+        location: sec?.location ?? 'Main Library',
+        userId: app.studentUserId,
+        userFullName: app.studentName,
+        oicName: sec?.oicName ?? user.fullName,
+        shiftDate: avail.shiftDate,
+        startsAt: new Date(`${avail.shiftDate}T${avail.startTime}:00+08:00`).toISOString(),
+        endsAt: new Date(`${avail.shiftDate}T${avail.endTime}:00+08:00`).toISOString(),
+        durationMinutes,
+        roleInShift: 'student',
+        status: 'scheduled',
+        attendance: { checkInAt: null, checkOutAt: null, verificationStatus: 'none' },
+        signedOffBy: null,
+        signedOffAt: null,
+        signoffRemarks: null,
+        version: 1,
+      };
+
+      this.store.shifts.push(createdShift);
+      this.store.persistence.persistShift(createdShift);
+      this.store.recordChange(
+        'shifts',
+        createdShift.id,
+        'upsert',
+        createdShift as unknown as Record<string, unknown>,
+        createdShift.version,
+        [createdShift.userId],
+        [createdShift.sectionId],
+      );
+      app.shiftId = createdShift.id;
+    }
+
+    app.status = action === 'approve' ? 'approved' : 'rejected';
+    app.decidedBy = user.fullName;
+    app.decidedAt = new Date().toISOString();
+    app.decisionRemarks = body.remarks?.trim() || null;
+
+    this.store.persistence.persistShiftApplication(app);
+    this.store.appendAudit(
+      user,
+      action === 'approve' ? 'APPROVE_SHIFT_APPLICATION' : 'REJECT_SHIFT_APPLICATION',
+      'shift_application',
+      app.id,
+      `${app.studentName} — ${app.sectionName} (${app.shiftDate})`,
+    );
+
+    await this.notifications.notifyUser(
+      app.studentUserId,
+      action === 'approve' ? 'Shift Request Approved' : 'Shift Request Declined',
+      action === 'approve'
+        ? `Your request for ${app.sectionName} on ${app.shiftDate} (${app.startTime}–${app.endTime}) was approved by ${user.fullName}.`
+        : `Your request for ${app.sectionName} on ${app.shiftDate} was declined by ${user.fullName}.`,
+      { type: 'shift_application_decision', applicationId: app.id, status: app.status },
+    );
+
+    return { application: app, createdShift };
+  }
+
+  private countApprovedApplications(availableDateId: string): number {
+    return this.store.shiftApplications.filter(
+      (a) => a.availableDateId === availableDateId && a.status === 'approved',
+    ).length;
+  }
+
+  private hydrateAvailableDateCounts(
+    d: AvailableShiftDateDto,
+    user: UserProfileDto,
+  ): AvailableShiftDateDto {
+    const apps = this.store.shiftApplications.filter((a) => a.availableDateId === d.id);
+    const slotsTaken = apps.filter((a) => a.status === 'approved').length;
+    const pendingCount = apps.filter((a) => a.status === 'pending').length;
+    const myApp =
+      user.role === 'student'
+        ? apps.find((a) => a.studentUserId === user.id && a.status !== 'cancelled') ?? null
+        : null;
+    return {
+      ...d,
+      slotsTaken,
+      pendingCount,
+      myApplicationId: myApp?.id ?? null,
+      myApplicationStatus: myApp?.status ?? null,
     };
   }
 }

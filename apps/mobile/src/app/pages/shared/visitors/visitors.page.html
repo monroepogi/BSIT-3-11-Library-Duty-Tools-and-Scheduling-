@@ -6,19 +6,19 @@
 </ion-header>
 
 <ion-content [fullscreen]="true">
-  <div class="vits-page">
+  <div class="vits-page vits-stack">
 
     <div class="vits-card vits-row">
       <div><strong>{{ visitorCount() }}</strong><div class="vits-muted">Visitors</div></div>
       <div><strong>{{ baggageCount() }}</strong><div class="vits-muted">Baggage</div></div>
-      <div><strong>{{ paperCount() }}</strong><div class="vits-muted">Papers</div></div>
+      <div><strong>{{ paperCount() }}</strong><div class="vits-muted">Books &amp; Thesis</div></div>
     </div>
 
     <ion-segment [ngModel]="filter()" (ngModelChange)="filter.set($event)">
       <ion-segment-button value="All"><ion-label>All</ion-label></ion-segment-button>
       <ion-segment-button value="Visitor"><ion-label>Visitors</ion-label></ion-segment-button>
       <ion-segment-button value="Baggage"><ion-label>Baggage</ion-label></ion-segment-button>
-      <ion-segment-button value="Paper"><ion-label>Papers</ion-label></ion-segment-button>
+      <ion-segment-button value="Book / Thesis"><ion-label>Books &amp; Thesis</ion-label></ion-segment-button>
     </ion-segment>
 
     @if (auth.role() === 'OIC') {
@@ -28,7 +28,6 @@
         </ion-toggle>
       </div>
     }
-    <br />
 
     @for (e of filtered(); track e.id) {
       <div class="vits-card vits-stack">

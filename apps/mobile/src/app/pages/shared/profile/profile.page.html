@@ -1,6 +1,6 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-buttons slot="start"><ion-back-button defaultHref="/"></ion-back-button></ion-buttons>
+    <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
     <ion-title>Profile</ion-title>
   </ion-toolbar>
 </ion-header>
@@ -12,14 +12,16 @@
       <div class="vits-logo"><ion-icon name="person-outline"></ion-icon></div>
       <h2 class="vits-heading">{{ auth.userName() }}</h2>
       <div class="vits-muted">{{ auth.currentUser()?.email }} • {{ auth.currentUser()?.universityId }}</div>
-      <div><span class="vits-chip info">{{ auth.role() === 'OIC' ? 'Officer-in-Charge' : 'Student' }}</span></div>
+      <div class="vits-row" style="justify-content: center;">
+        <span class="vits-chip info">{{ auth.role() === 'OIC' ? 'Officer-in-Charge' : 'Student' }}</span>
+        @if (auth.role() === 'OIC') {
+          <span class="vits-chip ok">Certificate ready</span>
+        }
+      </div>
     </div>
 
     <div class="vits-card vits-stack">
-      <strong>Offline PIN &amp; Lock</strong>
-      <div class="vits-muted">
-        {{ auth.hasPinConfigured() ? 'Offline PIN configured.' : 'Set a 4–6 digit PIN to unlock offline.' }}
-      </div>
+      <strong>Offline PIN</strong>
       <ion-input
         label="Set / Update 4–6 digit PIN"
         label-placement="floating"

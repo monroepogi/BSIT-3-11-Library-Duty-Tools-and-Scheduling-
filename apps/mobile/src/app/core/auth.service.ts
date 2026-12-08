@@ -4,7 +4,6 @@ import { ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient, type AuthSessionPort, ConnectivityService } from '@vits/shared-network';
 import {
-  getLibraryDateString,
   isApiErrorEnvelope,
   VitsApiError,
   type AuthTokensResponseDto,
@@ -250,37 +249,33 @@ export class AuthService implements AuthSessionPort {
         );
         await this.tasksRepo.replaceTasks(tasksRes.tasks);
       } else if (user.role === 'oic') {
-        const today = getLibraryDateString(new Date(), 'Asia/Manila');
-        const sectionId = user.sectionIds[0] ?? 'sec-reserve';
-        const [rosterRes, hoursRes, tasksRes] = await Promise.all([
+        const sectionId = user.sectionIds[0] ?? 'sec-periodicals';
+        const [rosterRes, hoursRes] = await Promise.all([
           firstValueFrom(
             this.api.get<{ shifts: ShiftDto[] }>('/oic/section-roster', {
               endpointGroup: 'roster',
-              params: { date: today },
             }),
           ),
           firstValueFrom(
             this.api.get<HoursSummaryDto>('/me/hours-summary', { endpointGroup: 'roster' }),
           ),
-          firstValueFrom(
-            this.api.get<{ tasks: TaskDto[] }>('/tasks', {
-              endpointGroup: 'tasks',
-            }),
-          ),
         ]);
         await this.shiftsRepo.replaceShifts(rosterRes.shifts);
         await this.shiftsRepo.setHoursSummary(hoursRes);
-        await this.tasksRepo.replaceTasks(tasksRes.tasks);
 
-        const shiftId = rosterRes.shifts[0]?.id ?? 'default';
-        const dutyCert = await firstValueFrom(
-          this.api.post<IssueDutyCertRequestDto, DutyCertificateDto>(
-            '/oic/duty-certificates',
-            { shiftId, sectionId, deviceId, oicDevicePubkey: keypair.publicKeyB64 },
-            { endpointGroup: 'identity' },
-          ),
-        );
-        await this.vault.saveOicDutyCert(user.id, dutyCert);
+        try {
+          const shiftId = rosterRes.shifts[0]?.id ?? 'default';
+          const dutyCert = await firstValueFrom(
+            this.api.post<IssueDutyCertRequestDto, DutyCertificateDto>(
+              '/oic/duty-certificates',
+              { shiftId, sectionId, deviceId, oicDevicePubkey: keypair.publicKeyB64 },
+              { endpointGroup: 'identity' },
+            ),
+          );
+          await this.vault.saveOicDutyCert(user.id, dutyCert);
+        } catch {
+          // Duty certificate refresh will retry lazily during QR scan if offline or transient error
+        }
       }
 
       const [reqsRes, visRes, bagRes, papRes] = await Promise.all([

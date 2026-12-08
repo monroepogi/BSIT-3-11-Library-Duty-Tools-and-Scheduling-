@@ -36,11 +36,6 @@ export const routes: Routes = [
           import('./features/semesters/semesters.page').then((m) => m.SemestersPage),
       },
       {
-        path: 'sections',
-        loadComponent: () =>
-          import('./features/sections/sections.page').then((m) => m.SectionsPage),
-      },
-      {
         path: 'schedule',
         loadComponent: () =>
           import('./features/schedule/schedule.page').then((m) => m.SchedulePage),

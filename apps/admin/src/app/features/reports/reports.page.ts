@@ -10,8 +10,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
   template: `
     <div class="admin-page-header">
       <div>
-        <h1 class="admin-page-title">Compliance Reports & Exports</h1>
-        <div class="vits-muted">Export semester duty hours and audit compliance summaries as CSV or PDF</div>
+        <h1 class="admin-page-title">Compliance Reports &amp; Exports</h1>
       </div>
       <div class="vits-row">
         <button type="button" class="admin-btn secondary" (click)="exportFile('csv')" [disabled]="exporting() !== null || !report()">

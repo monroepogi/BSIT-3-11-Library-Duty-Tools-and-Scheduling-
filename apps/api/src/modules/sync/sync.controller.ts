@@ -496,12 +496,17 @@ export class SyncEngineService {
       lastMonoMs: op.createdMonoMs,
     });
 
-    // 4. Roster membership check
+    // 4. Roster membership check (section-agnostic across Main Library)
     const scanDate = getLibraryDateString(new Date(claimWallMs), this.store.config.libraryTimezone);
     const shift =
-      this.store.shifts.find((s) => s.id === receipt.oicCert.shiftId && s.userId === studentId) ??
       this.store.shifts.find(
-        (s) => s.userId === studentId && s.sectionId === receipt.oicCert.sectionId && s.shiftDate === scanDate,
+        (s) => s.id === receipt.oicCert.shiftId && s.userId === studentId && s.status !== 'cancelled',
+      ) ??
+      this.store.shifts.find(
+        (s) => s.userId === studentId && s.shiftDate === scanDate && s.status !== 'cancelled',
+      ) ??
+      this.store.shifts.find(
+        (s) => s.userId === studentId && (s.status === 'in_progress' || s.status === 'scheduled'),
       );
 
     if (!shift) {
@@ -524,7 +529,12 @@ export class SyncEngineService {
       };
     }
 
-    const eventIso = new Date(claimWallMs).toISOString();
+    const rawOverride = op.payload['overrideTimeIso'];
+    const overrideTimeIso =
+      typeof rawOverride === 'string' && Number.isFinite(Date.parse(rawOverride))
+        ? new Date(rawOverride).toISOString()
+        : null;
+    const eventIso = overrideTimeIso ?? new Date(claimWallMs).toISOString();
     const attRecord = {
       id: `att-${randomUUID()}`,
       studentId,
@@ -549,7 +559,7 @@ export class SyncEngineService {
       shift.status = 'in_progress';
       shift.attendance = {
         ...prevAtt,
-        checkInAt: prevAtt.checkInAt ?? eventIso,
+        checkInAt: overrideTimeIso ? eventIso : (prevAtt.checkInAt ?? eventIso),
         verificationStatus: wallDriftMs > MAX_CLOCK_DRIFT_MS ? 'flagged' : 'verified',
       };
     } else {
@@ -559,6 +569,34 @@ export class SyncEngineService {
         checkOutAt: eventIso,
         verificationStatus: wallDriftMs > MAX_CLOCK_DRIFT_MS ? 'flagged' : 'verified',
       };
+      if (shift.attendance.checkInAt) {
+        const renderedDelta = Math.max(
+          0,
+          Math.round((Date.parse(eventIso) - Date.parse(shift.attendance.checkInAt)) / 60_000),
+        );
+        if (renderedDelta > 0) {
+          const activeSem =
+            this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
+          const existingHours = this.store.hoursByUserId.get(studentId);
+          const nextMinutes = (existingHours?.renderedMinutes ?? 0) + renderedDelta;
+          this.store.hoursByUserId.set(studentId, {
+            semesterId: existingHours?.semesterId ?? activeSem?.id ?? 'sem-2026-1',
+            semesterName:
+              existingHours?.semesterName ?? activeSem?.name ?? '1st Semester AY 2026–2027',
+            renderedMinutes: nextMinutes,
+            weeklyRenderedMinutes: (existingHours?.weeklyRenderedMinutes ?? 0) + renderedDelta,
+            approvedLeaveMinutes: existingHours?.approvedLeaveMinutes ?? 0,
+            pendingMinutes: existingHours?.pendingMinutes ?? 0,
+            semesterCapMinutes: (this.store.hourCap.semesterMaxHours || 20) * 60,
+            weeklyCapMinutes: (this.store.hourCap.weeklyMaxHours || 12) * 60,
+          });
+          const userRec = this.store.findUserById(studentId);
+          if (userRec) {
+            userRec.profile.renderedMinutes = nextMinutes;
+            this.store.persistence.persistUser(userRec);
+          }
+        }
+      }
     }
     shift.version += 1;
     this.store.persistence.persistShift(shift);

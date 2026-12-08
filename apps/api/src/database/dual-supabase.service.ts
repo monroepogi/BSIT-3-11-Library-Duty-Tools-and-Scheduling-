@@ -27,6 +27,7 @@ export interface DualDatabaseHealth {
 
 export function createPgPoolOptions(connectionString: string) {
   const isServerless = process.env['VERCEL'] === '1';
+  const isTest = process.env['NODE_ENV'] === 'test';
   const needsSsl =
     connectionString.includes('supabase.co') ||
     connectionString.includes('supabase.com') ||
@@ -35,7 +36,7 @@ export function createPgPoolOptions(connectionString: string) {
     connectionString,
     max: isServerless ? 4 : 10,
     idleTimeoutMillis: isServerless ? 10_000 : 30_000,
-    connectionTimeoutMillis: isServerless ? 10_000 : 15_000,
+    connectionTimeoutMillis: isTest ? 1_500 : isServerless ? 10_000 : 15_000,
     ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   };
 }

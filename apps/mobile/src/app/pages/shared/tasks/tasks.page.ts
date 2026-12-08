@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import {
   IonButton,
   IonContent,
@@ -6,40 +7,142 @@ import {
   IonFabButton,
   IonHeader,
   IonIcon,
+  IonInput,
+  IonLabel,
+  IonSegment,
+  IonSegmentButton,
   IonTitle,
   IonToolbar,
-  NavController,
 } from '@ionic/angular';
-import type { TaskDto } from '@vits/shared-types';
+import {
+  getLibraryDateString,
+  type BaggageRecordDto,
+  type PaperLoanDto,
+  type VisitorLogDto,
+} from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
-import { OutboxRepository, ShiftsRepository, TasksRepository } from '../../../core/db/repositories';
+import { OutboxRepository, VisitorsRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
+
+type LogFilter = 'All' | 'Visitor' | 'Baggage' | 'BookThesis';
+
+interface DutyLogRow {
+  id: string;
+  entityKind: 'visitor' | 'baggage' | 'paper_loan';
+  badgeKind: 'Visitor' | 'Baggage' | 'Book' | 'Thesis';
+  title: string;
+  detail: string;
+  time: string;
+  active: boolean;
+  statusLabel: string;
+  pendingSync: boolean;
+  sortKey: string;
+}
 
 @Component({
   selector: 'app-tasks',
   templateUrl: './tasks.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonFab, IonFabButton, IonIcon],
+  imports: [
+    FormsModule,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonSegment,
+    IonSegmentButton,
+    IonLabel,
+    IonInput,
+    IonButton,
+    IonFab,
+    IonFabButton,
+    IonIcon,
+  ],
 })
 export class TasksPage implements OnInit {
   readonly auth = inject(AuthService);
-  private readonly tasksRepo = inject(TasksRepository);
-  private readonly shiftsRepo = inject(ShiftsRepository);
+  private readonly visitorsRepo = inject(VisitorsRepository);
   private readonly outbox = inject(OutboxRepository);
   private readonly sync = inject(SyncService);
-  private readonly nav = inject(NavController);
 
-  readonly tasks = computed(() => {
-    const uid = this.auth.currentUser()?.id;
-    const all = this.tasksRepo.tasks();
-    return this.auth.role() === 'OIC' ? all : all.filter((t) => t.assignedToUserId === uid);
+  readonly filter = signal<LogFilter>('All');
+  readonly showForm = signal(false);
+  formKind: 'Visitor' | 'Baggage' | 'BookThesis' = 'Visitor';
+  materialType: 'Book' | 'Thesis' = 'Book';
+  personName = '';
+  idNumber = '';
+  primaryDetail = '';
+  extraDetail = '';
+
+  readonly entries = computed<DutyLogRow[]>(() => {
+    const vis: DutyLogRow[] = this.visitorsRepo
+      .visitors()
+      .filter((v) => v.deletedAt === null)
+      .map((v) => ({
+        id: v.id,
+        entityKind: 'visitor',
+        badgeKind: 'Visitor',
+        title: v.visitorName,
+        detail: `${v.purpose}${v.visitorIdNumber ? ` • ${v.visitorIdNumber}` : ''}`,
+        time: v.checkedInAt.slice(11, 16),
+        active: v.checkedOutAt === null,
+        statusLabel: v.checkedOutAt === null ? 'Checked In' : 'Checked Out',
+        pendingSync: v.pendingSync,
+        sortKey: v.checkedInAt,
+      }));
+
+    const bag: DutyLogRow[] = this.visitorsRepo
+      .baggage()
+      .filter((b) => b.deletedAt === null)
+      .map((b) => ({
+        id: b.id,
+        entityKind: 'baggage',
+        badgeKind: 'Baggage',
+        title: b.ownerName,
+        detail: `${b.lockerOrClaimTag}${b.itemDescription ? ` • ${b.itemDescription}` : ''}`,
+        time: b.depositedAt.slice(11, 16),
+        active: b.status !== 'returned',
+        statusLabel: b.status === 'returned' ? 'Returned' : 'Held',
+        pendingSync: b.pendingSync,
+        sortKey: b.depositedAt,
+      }));
+
+    const loans: DutyLogRow[] = this.visitorsRepo
+      .paperLoans()
+      .filter((p) => p.deletedAt === null)
+      .map((p) => ({
+        id: p.id,
+        entityKind: 'paper_loan',
+        badgeKind: p.paperCode.toUpperCase().startsWith('BOOK-') ? 'Book' : 'Thesis',
+        title: p.borrowerName,
+        detail: `${p.paperCode}: ${p.paperTitle}`,
+        time: p.borrowedAt.slice(11, 16),
+        active: p.status !== 'returned',
+        statusLabel: p.status === 'returned' ? 'Returned' : 'Borrowed',
+        pendingSync: p.pendingSync,
+        sortKey: p.borrowedAt,
+      }));
+
+    return [...vis, ...bag, ...loans].sort((a, b) => b.sortKey.localeCompare(a.sortKey));
   });
 
-  readonly clockedIn = computed(() =>
-    this.shiftsRepo
-      .shifts()
-      .filter((s) => s.status === 'in_progress')
-      .map((s) => s.userFullName),
+  readonly filteredEntries = computed(() => {
+    const f = this.filter();
+    if (f === 'All') return this.entries();
+    if (f === 'BookThesis') {
+      return this.entries().filter((e) => e.badgeKind === 'Book' || e.badgeKind === 'Thesis');
+    }
+    return this.entries().filter((e) => e.badgeKind === f);
+  });
+
+  readonly visitorCount = computed(
+    () => this.entries().filter((e) => e.badgeKind === 'Visitor').length,
+  );
+  readonly baggageCount = computed(
+    () => this.entries().filter((e) => e.badgeKind === 'Baggage').length,
+  );
+  readonly loanCount = computed(
+    () => this.entries().filter((e) => e.badgeKind === 'Book' || e.badgeKind === 'Thesis').length,
   );
 
   ngOnInit(): void {
@@ -50,43 +153,217 @@ export class TasksPage implements OnInit {
     void this.sync.syncNow().catch(() => undefined);
   }
 
-  chip(status: TaskDto['status']): string {
-    return status === 'verified'
-      ? 'ok'
-      : status === 'done'
-        ? 'info'
-        : status === 'in_progress'
-          ? 'warn'
-          : '';
+  toggleForm(): void {
+    const next = !this.showForm();
+    this.showForm.set(next);
+    if (next) {
+      this.resetFormFields();
+    }
   }
 
-  async markDone(t: TaskDto): Promise<void> {
-    await this.tasksRepo.updateLocalTaskStatus(t.id, 'done');
-    await this.outbox.enqueue({
-      entityType: 'task',
-      entityId: t.id,
-      type: 'task.update_status',
-      label: `Task done: ${t.title}`,
-      payload: { status: 'done' },
-    });
-    await this.auth.notify(this.auth.isOffline() ? 'Task saved offline, will sync' : 'Task marked as done');
+  onFilterChange(val: unknown): void {
+    if (val === 'Visitor' || val === 'Baggage' || val === 'BookThesis') {
+      this.filter.set(val);
+    } else {
+      this.filter.set('All');
+    }
+  }
+
+  onIdNumberInput(ev: Event): void {
+    const raw = String((ev as CustomEvent<{ value?: string }>).detail?.value ?? this.idNumber ?? '');
+    const clean = raw.replace(/[^0-9-]/g, '');
+    this.idNumber = clean;
+    const target = ev.target as { value?: string } | null;
+    if (target && target.value !== clean) {
+      target.value = clean;
+    }
+  }
+
+  canSubmit(): boolean {
+    if (this.formKind === 'BookThesis') {
+      return Boolean(this.personName.trim() && this.primaryDetail.trim());
+    }
+    return Boolean(this.personName.trim() && this.primaryDetail.trim());
+  }
+
+  async saveEntry(): Promise<void> {
+    const user = this.auth.currentUser();
+    if (!user || !this.canSubmit()) return;
+    const sectionId = user.sectionIds[0] ?? 'sec-periodicals';
+    const sectionName = 'Main Library';
+    const cleanIdNumber = this.idNumber.replace(/[^0-9-]/g, '').trim();
+    this.idNumber = cleanIdNumber;
+    const now = new Date().toISOString();
+    const today = getLibraryDateString(new Date(), 'Asia/Manila');
+
+    if (this.formKind === 'Visitor') {
+      const id = `vis-${crypto.randomUUID().slice(0, 8)}`;
+      const entry: VisitorLogDto = {
+        id,
+        sectionId,
+        sectionName,
+        recordedByUserId: user.id,
+        recordedByName: user.fullName,
+        visitorName: this.personName.trim(),
+        visitorIdNumber: cleanIdNumber || null,
+        affiliation: 'university_student',
+        collegeOrOrg: null,
+        purpose: this.primaryDetail.trim(),
+        logDate: today,
+        checkedInAt: now,
+        checkedOutAt: null,
+        notes: null,
+        deletedAt: null,
+        deletedByUserId: null,
+        deletedByName: null,
+        deleteReason: null,
+        version: 1,
+      };
+      await this.visitorsRepo.upsertVisitor(entry);
+      await this.outbox.enqueue({
+        entityType: 'visitor',
+        entityId: id,
+        type: 'visitor.checkin',
+        label: `Visitor check-in (${entry.visitorName})`,
+        payload: {
+          sectionId,
+          visitorName: entry.visitorName,
+          visitorIdNumber: entry.visitorIdNumber ?? undefined,
+          affiliation: 'university_student',
+          purpose: entry.purpose,
+        },
+      });
+    } else if (this.formKind === 'Baggage') {
+      const id = `bag-${crypto.randomUUID().slice(0, 8)}`;
+      const entry: BaggageRecordDto = {
+        id,
+        sectionId,
+        sectionName,
+        visitorLogId: null,
+        ownerName: this.personName.trim(),
+        ownerIdNumber: cleanIdNumber || 'N/A',
+        lockerOrClaimTag: this.primaryDetail.trim(),
+        itemDescription: this.extraDetail.trim() || null,
+        status: 'deposited',
+        logDate: today,
+        depositedAt: now,
+        receivedByName: user.fullName,
+        returnedAt: null,
+        notes: null,
+        deletedAt: null,
+        deletedByUserId: null,
+        deletedByName: null,
+        deleteReason: null,
+        version: 1,
+      };
+      await this.visitorsRepo.upsertBaggage(entry);
+      await this.outbox.enqueue({
+        entityType: 'baggage',
+        entityId: id,
+        type: 'baggage.deposit',
+        label: `Baggage deposit (${entry.lockerOrClaimTag})`,
+        payload: {
+          sectionId,
+          ownerName: entry.ownerName,
+          ownerIdNumber: entry.ownerIdNumber,
+          lockerOrClaimTag: entry.lockerOrClaimTag,
+          itemDescription: entry.itemDescription ?? undefined,
+        },
+      });
+    } else {
+      const id = `pap-${crypto.randomUUID().slice(0, 8)}`;
+      const rawCode = this.extraDetail.trim();
+      const prefix = this.materialType === 'Book' ? 'BOOK-' : 'THESIS-';
+      const normalizedCode = rawCode
+        ? rawCode.toUpperCase().startsWith('BOOK-') || rawCode.toUpperCase().startsWith('THESIS-')
+          ? rawCode
+          : `${prefix}${rawCode}`
+        : `${prefix}${Date.now().toString().slice(-4)}`;
+
+      const entry: PaperLoanDto = {
+        id,
+        sectionId,
+        sectionName,
+        paperCode: normalizedCode,
+        paperTitle: this.primaryDetail.trim(),
+        paperAuthors: null,
+        paperType: 'thesis',
+        borrowerName: this.personName.trim(),
+        borrowerIdNumber: cleanIdNumber || 'N/A',
+        borrowerDepartment: null,
+        collateralIdType: null,
+        status: 'borrowed',
+        logDate: today,
+        borrowedAt: now,
+        issuedByName: user.fullName,
+        returnedAt: null,
+        returnConditionNotes: null,
+        deletedAt: null,
+        deletedByUserId: null,
+        deletedByName: null,
+        deleteReason: null,
+        version: 1,
+      };
+      await this.visitorsRepo.upsertPaperLoan(entry);
+      await this.outbox.enqueue({
+        entityType: 'paper_loan',
+        entityId: id,
+        type: 'paper_loan.borrow',
+        label: `${this.materialType} loan (${entry.paperCode})`,
+        payload: {
+          sectionId,
+          paperCode: normalizedCode,
+          paperTitle: entry.paperTitle,
+          paperType: 'thesis',
+          borrowerName: entry.borrowerName,
+          borrowerIdNumber: entry.borrowerIdNumber,
+        },
+      });
+    }
+
+    this.resetFormFields();
+    this.showForm.set(false);
     this.sync.scheduleDebouncedSync(100);
+    await this.auth.notify('Duty log entry saved');
   }
 
-  async verify(t: TaskDto): Promise<void> {
-    await this.tasksRepo.updateLocalTaskStatus(t.id, 'verified');
-    await this.outbox.enqueue({
-      entityType: 'task',
-      entityId: t.id,
-      type: 'task.update_status',
-      label: `Task verified: ${t.title}`,
-      payload: { status: 'verified' },
-    });
-    await this.auth.notify(this.auth.isOffline() ? 'Verification queued offline' : 'Task verified');
+  async completeEntry(row: DutyLogRow): Promise<void> {
+    if (row.entityKind === 'visitor') {
+      await this.visitorsRepo.markVisitorCheckedOut(row.id);
+      await this.outbox.enqueue({
+        entityType: 'visitor',
+        entityId: row.id,
+        type: 'visitor.checkout',
+        label: `Check out visitor ${row.title}`,
+        payload: { checkedOutAt: new Date().toISOString() },
+      });
+    } else if (row.entityKind === 'baggage') {
+      await this.visitorsRepo.markBaggageReturned(row.id);
+      await this.outbox.enqueue({
+        entityType: 'baggage',
+        entityId: row.id,
+        type: 'baggage.return',
+        label: `Return baggage ${row.title}`,
+        payload: { returnedAt: new Date().toISOString() },
+      });
+    } else {
+      await this.visitorsRepo.markPaperReturned(row.id);
+      await this.outbox.enqueue({
+        entityType: 'paper_loan',
+        entityId: row.id,
+        type: 'paper_loan.return',
+        label: `Return material ${row.title}`,
+        payload: { returnedAt: new Date().toISOString() },
+      });
+    }
     this.sync.scheduleDebouncedSync(100);
+    await this.auth.notify('Entry updated');
   }
 
-  assign(): void {
-    void this.nav.navigateForward('/task-assign');
+  private resetFormFields(): void {
+    this.personName = '';
+    this.idNumber = '';
+    this.primaryDetail = '';
+    this.extraDetail = '';
   }
 }
