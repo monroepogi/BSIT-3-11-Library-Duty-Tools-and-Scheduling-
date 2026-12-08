@@ -98,7 +98,7 @@ export class RosterController {
     return {
       date,
       sectionId,
-      sectionName: 'Main Library',
+      sectionName: 'PLV CEIT Library',
       shifts,
     };
   }
@@ -246,9 +246,32 @@ export class RosterController {
     const existing = this.store.availableShiftDates[idx];
 
     this.store.availableShiftDates.splice(idx, 1);
+    const affectedShiftIds = new Set<string>();
     for (let i = this.store.shiftApplications.length - 1; i >= 0; i--) {
-      if (this.store.shiftApplications[i].availableDateId === id) {
+      const app = this.store.shiftApplications[i];
+      if (app.availableDateId === id) {
+        if (app.shiftId) affectedShiftIds.add(app.shiftId);
         this.store.shiftApplications.splice(i, 1);
+      }
+    }
+    for (const shift of this.store.shifts) {
+      if (
+        shift.status === 'scheduled' &&
+        (affectedShiftIds.has(shift.id) ||
+          (shift.sectionId === existing.sectionId && shift.shiftDate === existing.shiftDate))
+      ) {
+        shift.status = 'cancelled';
+        shift.version += 1;
+        this.store.persistence.persistShift(shift);
+        this.store.recordChange(
+          'shifts',
+          shift.id,
+          'upsert',
+          shift as unknown as Record<string, unknown>,
+          shift.version,
+          [shift.userId],
+          [shift.sectionId],
+        );
       }
     }
     this.store.persistence.deleteAvailableShiftDate(id);
@@ -316,7 +339,7 @@ export class RosterController {
       (s) =>
         s.userId === user.id &&
         s.shiftDate === avail.shiftDate &&
-        s.status !== 'cancelled',
+        (s.status === 'scheduled' || s.status === 'in_progress'),
     );
     if (overlappingShift) {
       throw new VitsHttpException(
@@ -328,13 +351,24 @@ export class RosterController {
 
     // Enforce Figma 20-hour semester duty cap (1200 min)
     const capMinutes = (this.store.hourCap?.semesterMaxHours || 20) * 60;
-    const existingMinutes = this.store.shifts
-      .filter((s) => s.userId === user.id && s.semesterId === avail.semesterId && s.status !== 'cancelled')
+    const storedUser = this.store.findUserById(user.id)?.profile;
+    const renderedMinutes =
+      this.store.hoursByUserId.get(user.id)?.renderedMinutes ??
+      storedUser?.renderedMinutes ??
+      user.renderedMinutes ??
+      0;
+    const upcomingMinutes = this.store.shifts
+      .filter(
+        (s) =>
+          s.userId === user.id &&
+          s.semesterId === avail.semesterId &&
+          (s.status === 'scheduled' || s.status === 'in_progress'),
+      )
       .reduce((acc, s) => acc + s.durationMinutes, 0);
     const startMin = parseTimeMinutes(avail.startTime);
     const endMin = parseTimeMinutes(avail.endTime);
     const durationMinutes = Math.max(60, endMin - startMin);
-    if (existingMinutes + durationMinutes > capMinutes) {
+    if (renderedMinutes + upcomingMinutes + durationMinutes > capMinutes) {
       throw new VitsHttpException(
         409,
         'CONFLICT_STATE_TRANSITION',
@@ -350,7 +384,7 @@ export class RosterController {
       sectionId: avail.sectionId,
       sectionCode: sec?.code ?? 'LIB',
       sectionName: avail.sectionName,
-      location: 'Main Library',
+      location: sec?.location ?? 'PLV CEIT Library',
       userId: user.id,
       userFullName: user.fullName,
       oicName: sec?.oicName ?? 'Duty OIC',
@@ -413,7 +447,7 @@ export class RosterController {
     await this.notifications.notifyUser(
       user.id,
       'Schedule Confirmed',
-      `Your Main Library duty on ${avail.shiftDate} (${avail.startTime}–${avail.endTime}) is confirmed.`,
+      `Your PLV CEIT Library duty on ${avail.shiftDate} (${avail.startTime}–${avail.endTime}) is confirmed.`,
       { type: 'shift_confirmed', applicationId: application.id, shiftId: createdShift.id },
     );
 
@@ -451,25 +485,33 @@ export class RosterController {
       );
     }
 
+    const linkedShift = app.shiftId
+      ? this.store.shifts.find((s) => s.id === app.shiftId)
+      : undefined;
+    if (linkedShift?.status === 'in_progress') {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_STATE_TRANSITION',
+        'Cannot cancel a shift that is currently in progress.',
+      );
+    }
+
     app.status = 'cancelled';
     this.store.persistence.persistShiftApplication(app);
 
-    if (app.shiftId) {
-      const shift = this.store.shifts.find((s) => s.id === app.shiftId);
-      if (shift && shift.status !== 'cancelled') {
-        shift.status = 'cancelled';
-        shift.version += 1;
-        this.store.persistence.persistShift(shift);
-        this.store.recordChange(
-          'shifts',
-          shift.id,
-          'upsert',
-          shift as unknown as Record<string, unknown>,
-          shift.version,
-          [shift.userId],
-          [shift.sectionId],
-        );
-      }
+    if (linkedShift && linkedShift.status !== 'cancelled') {
+      linkedShift.status = 'cancelled';
+      linkedShift.version += 1;
+      this.store.persistence.persistShift(linkedShift);
+      this.store.recordChange(
+        'shifts',
+        linkedShift.id,
+        'upsert',
+        linkedShift as unknown as Record<string, unknown>,
+        linkedShift.version,
+        [linkedShift.userId],
+        [linkedShift.sectionId],
+      );
     }
 
     return { application: app };
@@ -518,7 +560,7 @@ export class RosterController {
         sectionId: avail.sectionId,
         sectionCode: sec?.code ?? 'LIB',
         sectionName: avail.sectionName,
-        location: sec?.location ?? 'Main Library',
+        location: sec?.location ?? 'PLV CEIT Library',
         userId: app.studentUserId,
         userFullName: app.studentName,
         oicName: sec?.oicName ?? user.fullName,

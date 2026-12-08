@@ -64,7 +64,7 @@ interface NavItem {
             >
               Menu
             </button>
-            <strong>University Main Library • 1st Sem AY 2026–2027</strong>
+            <strong>PLV CEIT Library • 1st Sem AY 2026–2027</strong>
           </div>
 
           <div class="vits-row">

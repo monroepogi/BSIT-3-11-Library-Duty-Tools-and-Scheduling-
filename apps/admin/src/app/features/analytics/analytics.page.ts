@@ -23,7 +23,7 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   template: `
     <div class="admin-page-header">
       <div>
-        <h1 class="admin-page-title">OLAP Warehouse Analytics</h1>
+        <h1 class="admin-page-title">Library Analytics</h1>
       </div>
 
       <div class="vits-row">
@@ -66,12 +66,11 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         <div>
           <strong>Data as of {{ f.lastRunFinishedAt || 'Not yet synced' }}</strong>
           <span class="vits-muted">
-            • Warehouse: {{ f.warehouseTarget }}
             @if (f.lastRunStatus) {
-              • Last ETL: {{ f.lastRunStatus }}
+              • Status: {{ f.lastRunStatus }}
             }
             @if (f.ageHours !== null) {
-              • Age: {{ f.ageHours }}h
+              • Updated {{ f.ageHours }}h ago
             }
           </span>
         </div>
@@ -82,7 +81,7 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     }
 
     @if (loading()) {
-      <div class="admin-state-box">Querying OLAP materialized views...</div>
+      <div class="admin-state-box">Loading analytics...</div>
     } @else if (error()) {
       <div class="admin-state-box error" role="alert">
         <p>{{ error() }}</p>
@@ -93,23 +92,20 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         <div class="vits-card">
           <div class="vits-muted">Tracked Students</div>
           <div class="admin-kpi-value">{{ complianceRows().length }}</div>
-          <span class="vits-chip info">dim_user (current)</span>
         </div>
         <div class="vits-card">
-          <div class="vits-muted">Warehouse Rendered Hours</div>
+          <div class="vits-muted">Total Rendered Hours</div>
           <div class="admin-kpi-value">{{ totalRenderedHours() }}h</div>
-          <span class="vits-chip ok">mv_compliance</span>
         </div>
         <div class="vits-card">
           <div class="vits-muted">Section Periods</div>
           <div class="admin-kpi-value">{{ sectionRows().length }}</div>
-          <span class="vits-chip info">{{ selectedGrain() }} grain</span>
         </div>
         <div class="vits-card">
-          <div class="vits-muted">Flagged Integrity Rows</div>
+          <div class="vits-muted">Attendance Flags</div>
           <div class="admin-kpi-value">{{ totalIntegrityFlags() }}</div>
           <span class="vits-chip" [class.ok]="totalIntegrityFlags() === 0" [class.warn]="totalIntegrityFlags() > 0">
-            mv_attendance_integrity
+            {{ totalIntegrityFlags() === 0 ? 'All Clear' : 'Needs Review' }}
           </span>
         </div>
       </div>
@@ -118,7 +114,7 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         <div class="vits-card">
           <h2 class="vits-heading">Section Rendered Hours Comparison</h2>
           @if (sectionSummary().length === 0) {
-            <p class="vits-muted">No section trend facts loaded yet.</p>
+            <p class="vits-muted">No section hours data yet.</p>
           } @else {
             @for (sec of sectionSummary(); track sec.sectionId) {
               <div class="admin-chart-bar-row">
@@ -135,7 +131,7 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         <div class="vits-card">
           <h2 class="vits-heading">Request Approval Funnel</h2>
           @if (funnelRows().length === 0) {
-            <p class="vits-muted">No request funnel records in warehouse yet.</p>
+            <p class="vits-muted">No request records yet.</p>
           } @else {
             <div class="admin-table-wrap">
               <table class="admin-table">
@@ -166,9 +162,9 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       </div>
 
       <div class="vits-card">
-        <h2 class="vits-heading">Student Duty Hours Compliance (OLAP)</h2>
+        <h2 class="vits-heading">Student Duty Hours</h2>
         @if (complianceRows().length === 0) {
-          <p class="vits-muted">No compliance rows available.</p>
+          <p class="vits-muted">No student duty hour records available.</p>
         } @else {
           <div class="admin-table-wrap">
             <table class="admin-table">
@@ -235,7 +231,7 @@ const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         <div class="vits-card">
           <h2 class="vits-heading">Attendance Integrity &amp; Drift Audit</h2>
           @if (integrityRows().length === 0) {
-            <p class="vits-muted">No attendance discrepancies recorded in warehouse.</p>
+            <p class="vits-muted">No attendance discrepancies recorded.</p>
           } @else {
             <div class="admin-table-wrap">
               <table class="admin-table">

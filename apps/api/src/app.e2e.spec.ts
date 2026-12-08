@@ -848,7 +848,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       await request(app.getHttpServer())
         .post('/v1/auth/login')
         .set('X-Client-Id', 'mobile')
-        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .send({ email: 'liam.villanueva@university.edu', password: DEMO_API_PASSWORD })
         .expect(200)
     ).body as AuthTokensResponseDto;
 
@@ -920,6 +920,31 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
     expect(cancelRes.body.application.status).toBe('cancelled');
     const releasedShift = store.shifts.find((s) => s.id === appRes.body.createdShift.id);
     expect(releasedShift?.status).toBe('cancelled');
+
+    // Re-confirm, delete open date as Admin, verify scheduled shift is cancelled, then reopen & re-book
+    const rebookRes = await request(app.getHttpServer())
+      .post('/v1/shift-applications')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ availableDateId: availId })
+      .expect(201);
+    const shiftToDropId = rebookRes.body.createdShift.id as string;
+
+    await request(app.getHttpServer())
+      .delete(`/v1/available-dates/${availId}`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .expect(200);
+    expect(store.shifts.find((s) => s.id === shiftToDropId)?.status).toBe('cancelled');
+
+    const reopenRes = await request(app.getHttpServer())
+      .post('/v1/available-dates')
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ shiftDate: futureWeekday })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/v1/shift-applications')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ availableDateId: reopenRes.body.date.id })
+      .expect(201);
   });
 
   it('Admin can edit a student renderedMinutes and reflect across users, summary, and compliance report', async () => {

@@ -88,7 +88,7 @@ export class TrustController {
         oicId: user.id,
         oicName: user.fullName,
         sectionId,
-        sectionName: 'Main Library',
+        sectionName: 'PLV CEIT Library',
         shiftId: dto.shiftId,
         oicDevicePubkey: dto.oicDevicePubkey,
         validFrom: new Date(now - 60_000).toISOString(),

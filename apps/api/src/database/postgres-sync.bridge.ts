@@ -878,7 +878,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           sectionId: String(r['section_id']),
           sectionCode: sec?.code ?? 'LIB',
           sectionName: sec?.name ?? this.store.getSectionName(String(r['section_id'])),
-          location: sec?.location ?? 'Main Library',
+          location: sec?.location ?? 'PLV CEIT Library',
           userId: String(r['user_id']),
           userFullName: stu?.profile.fullName ?? String(r['user_id']),
           oicName: String(r['oic_name']),

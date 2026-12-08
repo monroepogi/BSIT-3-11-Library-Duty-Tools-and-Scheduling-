@@ -12,7 +12,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
   template: `
     <div class="admin-page-header">
       <div>
-        <h1 class="admin-page-title">Compliance Dashboard</h1>
+        <h1 class="admin-page-title">Library Dashboard</h1>
       </div>
       <div class="vits-row">
         <button type="button" class="admin-btn secondary" (click)="load()" [disabled]="loading()">
@@ -23,7 +23,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
     </div>
 
     @if (loading()) {
-      <div class="admin-state-box">Loading compliance metrics...</div>
+      <div class="admin-state-box">Loading dashboard...</div>
     } @else if (error()) {
       <div class="admin-state-box error" role="alert">
         <p>{{ error() }}</p>
@@ -97,7 +97,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
 
       <div class="admin-grid-2">
         <div class="vits-card">
-          <h2 class="vits-heading">Section Hours Compliance</h2>
+          <h2 class="vits-heading">Section Duty Hours</h2>
           @for (sec of r.sections; track sec.sectionId) {
             <div class="admin-chart-bar-row">
               <strong>{{ sec.sectionName }}</strong>
@@ -129,7 +129,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
         </div>
       </div>
     } @else {
-      <div class="admin-state-box">No compliance data available for this semester.</div>
+      <div class="admin-state-box">No duty data available for this semester.</div>
     }
   `,
 })

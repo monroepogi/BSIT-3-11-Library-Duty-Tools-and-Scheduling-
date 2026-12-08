@@ -216,7 +216,7 @@ export class RequestsService {
       requesterUserId: actor.id,
       requesterName: actor.fullName,
       shiftId: shift.id,
-      shiftLabel: `${shift.shiftDate} • Main Library`,
+      shiftLabel: `${shift.shiftDate} • PLV CEIT Library`,
       leaveType: dto.leaveType ?? 'academic',
       reason: dto.reason.trim(),
       attachments: Array.isArray(dto.attachments) ? dto.attachments : [],

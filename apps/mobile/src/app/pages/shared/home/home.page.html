@@ -74,7 +74,7 @@
             <span class="vits-chip ok">{{ auth.onDuty() ? 'In progress' : 'Confirmed' }}</span>
             <span class="vits-muted">{{ s.shiftDate }}</span>
           </div>
-          <h2>Main Library</h2>
+          <h2>PLV CEIT Library</h2>
           <p class="vits-muted">9:00 AM–5:00 PM · Daily batch</p>
           <div class="vits-row" style="margin-top: var(--vits-space-3);">
             <ion-button [color]="auth.onDuty() ? 'danger' : 'primary'" (click)="go('/my-qr')">
@@ -245,7 +245,7 @@
         <div>
           <span class="vits-chip ok">Today’s coverage</span>
           <strong>{{ clockedIn().length }} <small>/ 6 students</small></strong>
-          <div class="vits-muted">Main Library · 9:00 AM–5:00 PM</div>
+          <div class="vits-muted">PLV CEIT Library · 9:00 AM–5:00 PM</div>
         </div>
         <div class="vits-oic-donut">
           <svg viewBox="0 0 36 36">
@@ -270,7 +270,7 @@
         <div class="vits-batch-head">
           <div class="vits-row" style="justify-content: flex-start;">
             <span [class]="'vits-chip ' + (todayBatch().length >= 6 ? 'info' : 'warn')">{{ todayBatch().length }}/6</span>
-            <strong>Main Library</strong>
+            <strong>PLV CEIT Library</strong>
           </div>
           <span class="vits-muted">9:00 AM–5:00 PM</span>
         </div>
@@ -335,7 +335,7 @@
                 <div class="vits-avatar">{{ initials(detail.userFullName) }}</div>
                 <div>
                   <strong>{{ detail.userFullName }}</strong>
-                  <div class="vits-muted">{{ detail.shiftDate }} · Main Library</div>
+                  <div class="vits-muted">{{ detail.shiftDate }} · PLV CEIT Library</div>
                 </div>
               </div>
               <span [class]="'vits-chip ' + statusChip(detail.status)">

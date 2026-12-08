@@ -93,7 +93,7 @@ function buildMonthCells(
     } @else {
       <div class="vits-rules-strip">
         <span>9:00 AM – 5:00 PM</span>
-        <span>1 batch/day · Main Library</span>
+        <span>1 batch/day · PLV CEIT Library</span>
         <span>4–6 students per batch</span>
         <span>20-hour semester cap</span>
         <span>2-day cancellation lock</span>
@@ -216,7 +216,7 @@ function buildMonthCells(
                     </td>
                     <td>
                       {{ app.shiftDate }} ({{ app.startTime }}–{{ app.endTime }})
-                      <div class="vits-muted">Main Library</div>
+                      <div class="vits-muted">PLV CEIT Library</div>
                     </td>
                     <td>{{ app.notes || '—' }}</td>
                     <td>
@@ -268,7 +268,7 @@ function buildMonthCells(
             @for (slot of slotsForDay(day); track slot.id) {
               <div class="admin-slot-card">
                 <div><strong>{{ slot.startTime }}–{{ slot.endTime }}</strong></div>
-                <div class="vits-muted">Main Library</div>
+                <div class="vits-muted">PLV CEIT Library</div>
                 <div class="vits-muted">Slots: {{ slot.slotsRequired }}</div>
                 <button
                   type="button"

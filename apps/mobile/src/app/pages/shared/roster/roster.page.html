@@ -89,7 +89,7 @@
     @if (dayShifts().length > 0) {
       <div class="vits-batch-card">
         <div class="vits-batch-head">
-          <strong>Main Library batch</strong>
+          <strong>PLV CEIT Library batch</strong>
           <span class="vits-muted">{{ dayShifts().length }}/6</span>
         </div>
         @for (s of dayShifts(); track s.id) {
@@ -97,7 +97,7 @@
             <div class="vits-avatar">{{ initials(s.userFullName) }}</div>
             <div class="vits-student-row-meta">
               <strong>{{ auth.role() === 'OIC' ? s.userFullName : timeLabel(s.startsAt) + '–' + timeLabel(s.endsAt) }}</strong>
-              <span class="vits-muted">Main Library · 9:00 AM–5:00 PM</span>
+              <span class="vits-muted">PLV CEIT Library · 9:00 AM–5:00 PM</span>
             </div>
             <span [class]="'vits-chip ' + chip(s.status)">{{ s.status }}</span>
           </button>

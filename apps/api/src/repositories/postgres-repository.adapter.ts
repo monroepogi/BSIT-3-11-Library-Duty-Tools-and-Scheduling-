@@ -120,7 +120,7 @@ function mapShift(r: ShiftRow): ShiftDto {
     sectionId: r.section_id,
     sectionCode: r.section_code ?? 'LIB',
     sectionName: r.section_name ?? 'Library Section',
-    location: r.location ?? 'Main Library',
+    location: r.location ?? 'PLV CEIT Library',
     userId: r.user_id,
     userFullName: r.user_full_name ?? r.user_id,
     oicName: r.oic_name,

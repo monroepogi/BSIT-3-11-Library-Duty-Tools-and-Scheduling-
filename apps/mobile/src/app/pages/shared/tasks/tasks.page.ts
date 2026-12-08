@@ -190,7 +190,7 @@ export class TasksPage implements OnInit {
     const user = this.auth.currentUser();
     if (!user || !this.canSubmit()) return;
     const sectionId = user.sectionIds[0] ?? 'sec-periodicals';
-    const sectionName = 'Main Library';
+    const sectionName = 'PLV CEIT Library';
     const cleanIdNumber = this.idNumber.replace(/[^0-9-]/g, '').trim();
     this.idNumber = cleanIdNumber;
     const now = new Date().toISOString();

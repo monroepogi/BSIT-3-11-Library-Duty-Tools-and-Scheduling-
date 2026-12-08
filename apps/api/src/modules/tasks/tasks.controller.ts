@@ -89,7 +89,7 @@ export class TasksController {
       id: dto.id ?? `tsk-${randomUUID()}`,
       shiftId: dto.shiftId,
       sectionId,
-      sectionName: 'Main Library',
+      sectionName: 'PLV CEIT Library',
       category: dto.category,
       assignedToUserId: assignee?.id ?? shift?.userId ?? null,
       assignedToName: assignee?.fullName ?? shift?.userFullName ?? null,

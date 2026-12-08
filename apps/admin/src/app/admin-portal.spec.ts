@@ -19,7 +19,7 @@ const ADMIN_USER: UserProfileDto = {
   email: 'admin@university.edu',
   fullName: 'Elena Cruz',
   role: 'admin',
-  department: 'University Main Library Administration',
+  department: 'PLV CEIT Library Administration',
   active: true,
   sectionIds: [],
   sectionNames: [],
@@ -237,7 +237,7 @@ describe('Key Admin Components', () => {
     await new Promise((r) => setTimeout(r, 0));
     await dashFixture.whenStable();
     dashFixture.detectChanges();
-    expect(dashFixture.nativeElement.textContent).toContain('Compliance Dashboard');
+    expect(dashFixture.nativeElement.textContent).toContain('Library Dashboard');
     expect(dashFixture.nativeElement.textContent).toContain('Database Connection & Failover');
     expect(dashFixture.nativeElement.textContent).toContain('Periodicals & Serials');
 
@@ -345,7 +345,7 @@ describe('Key Admin Components', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('OLAP Warehouse Analytics');
+    expect(text).toContain('Library Analytics');
     expect(text).toContain('Fresh');
     expect(text).toContain('Maria Santos');
     expect(text).toContain('Periodicals & Serials');

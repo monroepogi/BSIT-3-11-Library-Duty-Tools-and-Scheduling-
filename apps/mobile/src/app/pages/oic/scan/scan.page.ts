@@ -231,12 +231,24 @@ export class ScanPage implements OnDestroy {
         return;
       }
 
-      const scheduledShift =
+      let scheduledShift =
         this.shiftsRepo
           .shifts()
           .find((s) => s.userId === studentId && s.status === 'scheduled' && s.shiftDate === todayIso) ??
         this.shiftsRepo.shifts().find((s) => s.userId === studentId && s.status === 'scheduled');
-      const existingShift = this.mode === 'OUT' ? inProgressShift : (scheduledShift ?? inProgressShift);
+      if (this.mode === 'IN' && !scheduledShift && !this.auth.isOffline()) {
+        await this.sync.syncNow().catch(() => undefined);
+        scheduledShift =
+          this.shiftsRepo
+            .shifts()
+            .find((s) => s.userId === studentId && s.status === 'scheduled' && s.shiftDate === todayIso) ??
+          this.shiftsRepo.shifts().find((s) => s.userId === studentId && s.status === 'scheduled');
+      }
+      if (this.mode === 'IN' && !scheduledShift) {
+        await this.failAndReturn(`${studentName} has no scheduled shift to clock in.`);
+        return;
+      }
+      const existingShift = this.mode === 'OUT' ? inProgressShift : scheduledShift;
 
       let oicCert = await this.vault.getOicDutyCert(oicUser.id);
       if (!oicCert && this.api && !this.auth.isOffline()) {
@@ -292,6 +304,7 @@ export class ScanPage implements OnDestroy {
         payload: { receipt, overrideTimeIso: effectiveTimeIso },
       });
 
+      let syncedToServer = false;
       if (!this.auth.isOffline()) {
         await this.sync.syncNow().catch(() => undefined);
         const failed = this.sync.failedOps().find((f) => f.opId === queuedOp.opId);
@@ -299,13 +312,15 @@ export class ScanPage implements OnDestroy {
           await this.failAndReturn(failed.lastError ?? 'Server rejected attendance scan.');
           return;
         }
+        const entry = this.outboxRepo.entries().find((e) => e.opId === queuedOp.opId);
+        syncedToServer = !entry || entry.status === 'done';
       }
 
       const formattedTime = this.formatTimeLabel(effectiveTimeIso);
       await this.auth.notify(
-        this.auth.isOffline()
-          ? `${studentName} — ${actionLabel} queued offline (${formattedTime})`
-          : `${studentName} — ${actionLabel} successful (${formattedTime})`,
+        syncedToServer
+          ? `${studentName} — ${actionLabel} successful (${formattedTime})`
+          : `${studentName} — ${actionLabel} queued offline (${formattedTime})`,
       );
       this.pastedPayload = '';
       this.showManual.set(false);
