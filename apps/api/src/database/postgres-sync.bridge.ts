@@ -639,6 +639,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT (id) DO UPDATE SET
              status = EXCLUDED.status,
+             end_time = EXCLUDED.end_time,
              slots_total = EXCLUDED.slots_total,
              notes = EXCLUDED.notes`,
           [

@@ -591,7 +591,11 @@ export class SyncEngineService {
           const activeSem =
             this.store.semesters.find((s) => s.isActive) ?? this.store.semesters[0];
           const existingHours = this.store.hoursByUserId.get(studentId);
-          const nextMinutes = (existingHours?.renderedMinutes ?? 0) + renderedDelta;
+          const capMins = (this.store.hourCap.semesterMaxHours || 20) * 60;
+          const nextMinutes = Math.min(
+            capMins,
+            (existingHours?.renderedMinutes ?? 0) + renderedDelta,
+          );
           this.store.hoursByUserId.set(studentId, {
             semesterId: existingHours?.semesterId ?? activeSem?.id ?? 'sem-2026-1',
             semesterName:

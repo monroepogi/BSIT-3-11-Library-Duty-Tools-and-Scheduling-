@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import {
   IonButton,
   IonContent,
@@ -80,7 +81,7 @@ function buildMonthCells(
   selector: 'app-roster',
   templateUrl: './roster.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonButton],
+  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonButton],
 })
 export class RosterPage implements OnInit {
   readonly auth = inject(AuthService);
@@ -93,6 +94,7 @@ export class RosterPage implements OnInit {
   readonly busy = signal(false);
   readonly feedback = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
+  editEndTime = '17:00';
 
   readonly todayIso = getLibraryDateString(new Date(), 'Asia/Manila');
   private readonly todayYear = Number(this.todayIso.slice(0, 4));
@@ -166,6 +168,8 @@ export class RosterPage implements OnInit {
   selectRosterDate(cell: CalendarCell): void {
     if (cell.empty || cell.isSunday || cell.isPast) return;
     this.selectedDate.set(cell.dateStr);
+    const matching = this.availableDates().find((d) => d.shiftDate === cell.dateStr);
+    this.editEndTime = matching?.endTime ?? '17:00';
     this.errorMsg.set(null);
     this.feedback.set(null);
   }
@@ -177,6 +181,10 @@ export class RosterPage implements OnInit {
         this.api.get<{ dates: AvailableShiftDateDto[] }>('/available-dates', { endpointGroup: 'roster' }),
       );
       this.availableDates.set(availRes.dates);
+      const sel = availRes.dates.find((d) => d.shiftDate === this.selectedDate());
+      if (sel?.endTime) {
+        this.editEndTime = sel.endTime;
+      }
     } catch {
       // Offline / cache fallback silently preserves roster view
     }
@@ -224,20 +232,40 @@ export class RosterPage implements OnInit {
     }
   }
 
-  async removeAvailableDate(id: string): Promise<void> {
+  async updateEndTime(d: AvailableShiftDateDto): Promise<void> {
+    const nextEnd = this.editEndTime.trim();
+    if (!/^\d{2}:\d{2}$/.test(nextEnd) || nextEnd < '08:00' || nextEnd > '17:00' || nextEnd <= d.startTime) {
+      this.errorMsg.set('End time must be between 8:00 AM and 5:00 PM (and after 8:00 AM).');
+      return;
+    }
     this.busy.set(true);
     this.errorMsg.set(null);
+    this.feedback.set(null);
     try {
       await firstValueFrom(
-        this.api.delete<{ deleted: boolean }>(`/available-dates/${id}`, { endpointGroup: 'roster' }),
+        this.api.patch<UpdateAvailableShiftDateDto, { date: AvailableShiftDateDto }>(
+          `/available-dates/${d.id}`,
+          { endTime: nextEnd },
+          { endpointGroup: 'roster' },
+        ),
       );
-      this.feedback.set('Shift date removed.');
-      await this.loadAvailableDates();
+      this.feedback.set(`Updated end time to ${this.formatHHmm(nextEnd)}.`);
+      await Promise.all([this.loadAvailableDates(), this.sync.syncNow().catch(() => undefined)]);
     } catch (err) {
-      this.errorMsg.set(err instanceof Error ? err.message : 'Unable to delete date.');
+      this.errorMsg.set(err instanceof Error ? err.message : 'Unable to update end time.');
     } finally {
       this.busy.set(false);
     }
+  }
+
+  formatHHmm(hhmm: string): string {
+    const m = /^(\d{2}):(\d{2})$/.exec((hhmm ?? '').trim());
+    if (!m) return hhmm;
+    const h = Number(m[1]);
+    const min = m[2];
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${min} ${suffix}`;
   }
 
   initials(name: string): string {

@@ -161,8 +161,8 @@ export class RosterController {
       );
     }
 
-    // Fixed Figma library duty rules: 9:00 AM – 5:00 PM (09:00-17:00), 1 daily batch of 4–6 students (max 6)
-    const startTime = '09:00';
+    // Fixed library duty rules: 8:00 AM – 5:00 PM (08:00-17:00), 1 daily batch of up to 6 students
+    const startTime = '08:00';
     const endTime = '17:00';
     const slotsTotal = 6;
 
@@ -218,6 +218,49 @@ export class RosterController {
     if (body.slotsTotal !== undefined) {
       existing.slotsTotal = 6;
     }
+    if (body.endTime !== undefined) {
+      const nextEnd = body.endTime.trim();
+      const endMins = parseTimeMinutes(nextEnd);
+      const startMins = parseTimeMinutes(existing.startTime);
+      if (endMins < 8 * 60 || endMins > 17 * 60 || endMins <= startMins) {
+        throw new VitsHttpException(
+          400,
+          'VALIDATION_ERROR',
+          'endTime must use HH:mm format between 08:00 and 17:00 and be after start time.',
+        );
+      }
+      existing.endTime = nextEnd;
+      const nextDuration = Math.max(60, endMins - startMins);
+      const affectedShiftIds = new Set<string>();
+      for (const app of this.store.shiftApplications) {
+        if (app.availableDateId === id) {
+          app.endTime = nextEnd;
+          if (app.shiftId) affectedShiftIds.add(app.shiftId);
+          this.store.persistence.persistShiftApplication(app);
+        }
+      }
+      for (const shift of this.store.shifts) {
+        if (
+          (shift.status === 'scheduled' || shift.status === 'in_progress') &&
+          (affectedShiftIds.has(shift.id) ||
+            (shift.sectionId === existing.sectionId && shift.shiftDate === existing.shiftDate))
+        ) {
+          shift.endsAt = new Date(`${shift.shiftDate}T${nextEnd}:00+08:00`).toISOString();
+          shift.durationMinutes = nextDuration;
+          shift.version += 1;
+          this.store.persistence.persistShift(shift);
+          this.store.recordChange(
+            'shifts',
+            shift.id,
+            'upsert',
+            shift as unknown as Record<string, unknown>,
+            shift.version,
+            [shift.userId],
+            [shift.sectionId],
+          );
+        }
+      }
+    }
     if (body.notes !== undefined) {
       existing.notes = body.notes?.trim() || null;
     }
@@ -228,13 +271,13 @@ export class RosterController {
       'UPDATE_AVAILABLE_SHIFT_DATE',
       'available_shift_date',
       existing.id,
-      `status=${existing.status}, slotsTotal=${existing.slotsTotal}`,
+      `status=${existing.status}, endTime=${existing.endTime}, slotsTotal=${existing.slotsTotal}`,
     );
     return { date: this.hydrateAvailableDateCounts(existing, user) };
   }
 
   @Delete('available-dates/:id')
-  @Roles('admin', 'oic')
+  @Roles('admin')
   deleteAvailableDate(
     @CurrentUser() user: UserProfileDto,
     @Param('id') id: string,

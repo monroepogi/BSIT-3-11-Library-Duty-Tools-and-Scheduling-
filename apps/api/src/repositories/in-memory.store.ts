@@ -144,7 +144,7 @@ const NOOP_PERSISTENCE: StorePersistenceHooks = {
   persistShiftApplication: () => undefined,
 };
 
-export const DEMO_API_PASSWORD = 'VitsDemo123!';
+export const DEMO_API_PASSWORD = 'password123';
 
 @Injectable()
 export class InMemoryApiStore {
@@ -199,7 +199,7 @@ export class InMemoryApiStore {
 
     const maria: UserProfileDto = {
       id: 'usr-student-maria',
-      universityId: '2024-10482',
+      universityId: '2024-0001',
       email: 'student@university.edu',
       fullName: 'Maria Santos',
       role: 'student',
@@ -211,7 +211,7 @@ export class InMemoryApiStore {
 
     const liam: UserProfileDto = {
       id: 'usr-student-liam',
-      universityId: '2024-11904',
+      universityId: '2024-0002',
       email: 'liam.villanueva@university.edu',
       fullName: 'Liam Villanueva',
       role: 'student',
@@ -223,7 +223,7 @@ export class InMemoryApiStore {
 
     const carlo: UserProfileDto = {
       id: 'usr-oic-carlo',
-      universityId: '2023-08119',
+      universityId: '2023-0001',
       email: 'oic@university.edu',
       fullName: 'Carlo Reyes',
       role: 'oic',
@@ -235,7 +235,7 @@ export class InMemoryApiStore {
 
     const elena: UserProfileDto = {
       id: 'usr-admin-elena',
-      universityId: 'ADM-00012',
+      universityId: '2022-0001',
       email: 'admin@university.edu',
       fullName: 'Elena Cruz',
       role: 'admin',

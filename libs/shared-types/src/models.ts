@@ -687,6 +687,7 @@ export interface UpdateUserDto {
   active?: boolean;
   sectionIds?: string[];
   resetPassword?: boolean;
+  newPassword?: string;
   renderedMinutes?: number;
 }
 
@@ -1040,6 +1041,7 @@ export interface CreateAvailableShiftDateDto {
 export interface UpdateAvailableShiftDateDto {
   status?: AvailableShiftDateStatus;
   slotsTotal?: number;
+  endTime?: string;
   notes?: string | null;
 }
 

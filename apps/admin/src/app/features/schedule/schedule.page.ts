@@ -92,7 +92,7 @@ function buildMonthCells(
       </div>
     } @else {
       <div class="vits-rules-strip">
-        <span>9:00 AM – 5:00 PM</span>
+        <span>8:00 AM – 5:00 PM</span>
         <span>1 batch/day · PLV CEIT Library</span>
         <span>4–6 students per batch</span>
         <span>20-hour semester cap</span>
@@ -164,7 +164,7 @@ function buildMonthCells(
                 @for (d of availableDates(); track d.id) {
                   <tr>
                     <td><strong>{{ d.shiftDate }}</strong></td>
-                    <td>9:00 AM – 5:00 PM</td>
+                    <td>{{ formatHHmm(d.startTime) }} – {{ formatHHmm(d.endTime) }}</td>
                     <td>{{ d.slotsTaken }} / {{ d.slotsTotal }} filled</td>
                     <td>
                       <span [class]="'vits-chip ' + (d.status === 'open' ? 'ok' : 'warn')">{{ d.status }}</span>
@@ -254,8 +254,8 @@ function buildMonthCells(
               <option [value]="d">{{ d }}</option>
             }
           </select>
-          <input class="admin-input" type="time" name="start" [(ngModel)]="startTime" required />
-          <input class="admin-input" type="time" name="end" [(ngModel)]="endTime" required />
+          <input class="admin-input" type="time" name="start" min="08:00" max="17:00" [(ngModel)]="startTime" required />
+          <input class="admin-input" type="time" name="end" min="08:00" max="17:00" [(ngModel)]="endTime" required />
           <input class="admin-input" type="number" name="slots" [(ngModel)]="slotsRequired" min="1" max="10" style="width: 84px;" />
           <button type="submit" class="admin-btn">+ Add Slot</button>
         </form>
@@ -338,8 +338,8 @@ export class SchedulePage implements OnInit {
 
   sectionId = '';
   dayOfWeek: DayOfWeek = 'Tue';
-  startTime = '09:00';
-  endTime = '13:00';
+  startTime = '08:00';
+  endTime = '17:00';
   slotsRequired = 2;
 
   readonly todayIso = getLibraryDateString(new Date(), 'Asia/Manila');
@@ -454,7 +454,7 @@ export class SchedulePage implements OnInit {
       const res = await this.api.createAvailableDate({
         shiftDate: this.availDate,
       });
-      this.bannerMsg.set(`Opened ${res.date.shiftDate} (9:00 AM – 5:00 PM, max 6 slots) for student requests.`);
+      this.bannerMsg.set(`Opened ${res.date.shiftDate} (8:00 AM – 5:00 PM, max 6 slots) for student requests.`);
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
@@ -494,7 +494,21 @@ export class SchedulePage implements OnInit {
     }
   }
 
+  formatHHmm(hhmm: string): string {
+    const m = /^(\d{2}):(\d{2})$/.exec((hhmm ?? '').trim());
+    if (!m) return hhmm;
+    const h = Number(m[1]);
+    const min = m[2];
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${min} ${suffix}`;
+  }
+
   async addSlot(): Promise<void> {
+    if (this.startTime < '08:00' || this.endTime > '17:00' || this.endTime <= this.startTime) {
+      this.error.set('Schedule slots must be between 8:00 AM and 5:00 PM.');
+      return;
+    }
     try {
       await this.api.createScheduleTemplate({
         semesterId: 'sem-2026-1',

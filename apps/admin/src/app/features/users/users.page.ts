@@ -13,21 +13,21 @@ import { AdminApiService, parseUsersCsv, parseUsersJson } from '../../core/admin
 import { AdminAuthService } from '../../core/admin-auth.service';
 
 const SAMPLE_CSV = `university_id,full_name,email,role,department
-2025-20011,Andrea Mendoza,andrea.mendoza@university.edu,student,BS Information Technology
-2025-20012,Rafael Gomez,rafael.gomez@university.edu,oic,BS Electrical Engineering
-2025-20013,Invalid Row,not-an-email,invalidrole,BA English`;
+2025-0001,Andrea Mendoza,andrea.mendoza@university.edu,student,BS Information Technology
+2025-0002,Rafael Gomez,rafael.gomez@university.edu,oic,BS Electrical Engineering
+2025-0003,Invalid Row,not-an-email,invalidrole,BA English`;
 
 const SAMPLE_JSON = JSON.stringify(
   [
     {
-      universityId: '2025-30001',
+      universityId: '2025-0004',
       fullName: 'Jasmine Navarro',
       email: 'jasmine.navarro@university.edu',
       role: 'student',
       department: 'BS Civil Engineering',
     },
     {
-      universityId: '2025-30002',
+      universityId: '2025-0005',
       fullName: 'Marco Bautista',
       email: 'marco.bautista@university.edu',
       role: 'oic',
@@ -181,6 +181,7 @@ const SAMPLE_JSON = JSON.stringify(
                 name="universityId"
                 inputmode="numeric"
                 pattern="[0-9-]+"
+                placeholder="2026-0001"
                 [ngModel]="formUniversityId"
                 (ngModelChange)="onUniversityIdChange($event)"
                 (input)="onUniversityIdInput($event)"
@@ -214,13 +215,13 @@ const SAMPLE_JSON = JSON.stringify(
 
             @if (editingUser() && formRole === 'student') {
               <div class="admin-field">
-                <label for="u-hours">Rendered Hours</label>
+                <label for="u-hours">Rendered Hours (max 20h)</label>
                 <input
                   id="u-hours"
                   class="admin-input"
                   type="number"
                   min="0"
-                  max="1000"
+                  max="20"
                   step="0.5"
                   name="renderedHours"
                   [(ngModel)]="formRenderedHours"
@@ -229,6 +230,17 @@ const SAMPLE_JSON = JSON.stringify(
             }
 
             @if (editingUser()) {
+              <div class="admin-field">
+                <label for="u-password">Set New Password (optional)</label>
+                <input
+                  id="u-password"
+                  class="admin-input"
+                  type="password"
+                  name="newPassword"
+                  [(ngModel)]="formNewPassword"
+                  placeholder="Leave blank to keep current password"
+                />
+              </div>
               <div class="admin-field">
                 <label style="display: inline-flex; align-items: center; gap: 8px;">
                   <input type="checkbox" name="resetPassword" [(ngModel)]="formResetPassword" />
@@ -358,6 +370,7 @@ export class UsersPage implements OnInit {
   formRole: UserRole = 'student';
   formDepartment = '';
   formSectionIds: string[] = [];
+  formNewPassword = '';
   formResetPassword = false;
   formRenderedHours = 0;
 
@@ -436,6 +449,7 @@ export class UsersPage implements OnInit {
     this.formRole = 'student';
     this.formDepartment = 'BS Information Technology';
     this.formSectionIds = [];
+    this.formNewPassword = '';
     this.formResetPassword = false;
     this.formRenderedHours = 0;
     this.showUserModal.set(true);
@@ -453,6 +467,7 @@ export class UsersPage implements OnInit {
         ? 'PLV CEIT Library Administration'
         : 'BS Information Technology';
     this.formSectionIds = [...u.sectionIds];
+    this.formNewPassword = '';
     this.formResetPassword = false;
     this.formRenderedHours = Math.round(((u.renderedMinutes ?? 0) / 60) * 10) / 10;
     this.showUserModal.set(true);
@@ -499,11 +514,13 @@ export class UsersPage implements OnInit {
           role: this.formRole,
           department: this.formDepartment,
           sectionIds: this.formSectionIds,
-          resetPassword: this.formResetPassword,
+          ...(this.formNewPassword.trim()
+            ? { newPassword: this.formNewPassword.trim() }
+            : { resetPassword: this.formResetPassword }),
           ...(this.formRole === 'student'
             ? {
                 renderedMinutes: Math.round(
-                  Math.max(0, Number(this.formRenderedHours || 0)) * 60,
+                  Math.min(20, Math.max(0, Number(this.formRenderedHours || 0))) * 60,
                 ),
               }
             : {}),

@@ -1,11 +1,11 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-buttons slot="start"><ion-back-button defaultHref="/student/home"></ion-back-button></ion-buttons>
-    <ion-title>My Duty QR</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      <ion-buttons slot="start"><ion-back-button defaultHref="/student/home"></ion-back-button></ion-buttons>
+      <ion-title>My Duty QR</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page vits-stack vits-center-text">
     <div class="vits-card">
       <strong>{{ auth.userName() }}</strong>

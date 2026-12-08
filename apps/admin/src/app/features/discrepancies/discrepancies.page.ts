@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { DiscrepancyDto } from '@vits/shared-types';
 import { AdminApiService } from '../../core/admin-api.service';
@@ -42,11 +42,9 @@ import { AdminAuthService } from '../../core/admin-auth.service';
         <table class="admin-table">
           <thead>
             <tr>
-              <th>Severity</th>
-              <th>Type</th>
-              <th>Student / OIC</th>
-              <th>Section</th>
-              <th>Summary</th>
+              <th>Issue</th>
+              <th>Student</th>
+              <th>Details</th>
               <th>Status</th>
               <th>Action</th>
             </tr>
@@ -61,16 +59,14 @@ import { AdminAuthService } from '../../core/admin-auth.service';
                     [class.warn]="d.severity === 'medium'"
                     [class.info]="d.severity === 'low'"
                   >
-                    {{ d.severity }}
+                    {{ formatType(d.type) }}
                   </span>
                 </td>
-                <td><strong>{{ d.type }}</strong></td>
-                <td>{{ d.studentName }}<div class="vits-muted">OIC: {{ d.oicName }}</div></td>
-                <td>{{ d.sectionName }}</td>
+                <td><strong>{{ d.studentName }}</strong></td>
                 <td>
                   {{ d.summary }}
                   @if (d.resolutionNotes) {
-                    <div class="vits-muted">Resolution: {{ d.resolutionNotes }} ({{ d.resolvedBy }})</div>
+                    <div class="vits-muted">Resolved: {{ d.resolutionNotes }}</div>
                   }
                 </td>
                 <td>
@@ -95,19 +91,19 @@ import { AdminAuthService } from '../../core/admin-auth.service';
     @if (resolving(); as target) {
       <div class="admin-modal-backdrop">
         <div class="admin-modal" role="dialog" aria-modal="true">
-          <h2 class="vits-heading">Resolve Discrepancy {{ target.id }}</h2>
+          <h2 class="vits-heading">Resolve Issue</h2>
           <p class="vits-muted">{{ target.summary }}</p>
           <form (ngSubmit)="confirmResolve()">
             <div class="admin-field">
-              <label for="res-notes">Resolution Notes (logged in audit trail)</label>
+              <label for="res-notes">Resolution Notes</label>
               <textarea
                 id="res-notes"
                 class="admin-textarea"
                 name="notes"
-                rows="4"
+                rows="3"
                 [(ngModel)]="resolutionNotes"
                 required
-                placeholder="Explain verification outcome and corrective action..."
+                placeholder="Enter brief resolution note..."
               ></textarea>
             </div>
             <div class="vits-row" style="justify-content: flex-end;">
@@ -125,6 +121,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
 export class DiscrepanciesPage implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly auth = inject(AdminAuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly discrepancies = signal<DiscrepancyDto[]>([]);
   readonly filter = signal<'open' | 'resolved' | 'all'>('open');
@@ -143,18 +140,55 @@ export class DiscrepanciesPage implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+    if (typeof window !== 'undefined') {
+      const triggerRefresh = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!this.loading() && !this.saving() && !this.resolving()) {
+          void this.load(true);
+        }
+      };
+      const timer = setInterval(triggerRefresh, 10_000);
+      window.addEventListener('focus', triggerRefresh);
+      this.destroyRef.onDestroy(() => {
+        clearInterval(timer);
+        window.removeEventListener('focus', triggerRefresh);
+      });
+    }
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    this.error.set(null);
+  formatType(type: DiscrepancyDto['type']): string {
+    switch (type) {
+      case 'unrostered_scan':
+        return 'Not Scheduled';
+      case 'clock_drift':
+        return 'Clock Mismatch';
+      case 'invalid_signature':
+        return 'Invalid QR';
+      case 'self_action':
+        return 'Self Scan';
+      case 'missing_timeout':
+        return 'Missing Time-Out';
+      default:
+        return 'Issue';
+    }
+  }
+
+  async load(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
     try {
       const res = await this.api.getDiscrepancies();
       this.discrepancies.set(res.discrepancies);
     } catch (err) {
-      this.error.set(this.auth.extractErrorMessage(err));
+      if (!silent) {
+        this.error.set(this.auth.extractErrorMessage(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (!silent) {
+        this.loading.set(false);
+      }
     }
   }
 

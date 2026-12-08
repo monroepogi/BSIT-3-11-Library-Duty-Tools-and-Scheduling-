@@ -43,9 +43,12 @@ function currentManilaHHmm(nowMs = Date.now()): string {
     hour12: false,
     timeZone: 'Asia/Manila',
   }).formatToParts(new Date(nowMs));
-  const hh = parts.find((p) => p.type === 'hour')?.value ?? '09';
+  const hh = parts.find((p) => p.type === 'hour')?.value ?? '08';
   const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
-  return `${hh === '24' ? '00' : hh}:${mm}`;
+  const raw = `${hh === '24' ? '00' : hh}:${mm}`;
+  if (raw < '08:00') return '08:00';
+  if (raw > '17:00') return '17:00';
+  return raw;
 }
 
 @Component({
@@ -169,6 +172,12 @@ export class ScanPage implements OnDestroy {
       const oicUser = this.auth.currentUser();
       if (!oicUser) {
         await this.failAndReturn('Not signed in.');
+        return;
+      }
+
+      const trimmedTime = this.customTime.trim();
+      if (!/^\d{2}:\d{2}$/.test(trimmedTime) || trimmedTime < '08:00' || trimmedTime > '17:00') {
+        await this.failAndReturn('Attendance time must be between 8:00 AM and 5:00 PM.');
         return;
       }
 

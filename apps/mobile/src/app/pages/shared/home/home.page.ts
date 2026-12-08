@@ -123,9 +123,9 @@ export class HomePage implements OnInit {
   );
 
   readonly guidelines = [
-    { icon: 'time-outline', title: 'Arrive by 9:00 AM', desc: 'Daily batch begins 9:00 AM.' },
-    { icon: 'shield-checkmark-outline', title: 'Wear Library Duty ID', desc: 'Visible 9:00 AM–5:00 PM.' },
-    { icon: 'camera-outline', title: 'Before & after photos', desc: 'Snap desk before 9 AM & after 5 PM.' },
+    { icon: 'time-outline', title: 'Arrive by 8:00 AM', desc: 'Daily batch begins 8:00 AM.' },
+    { icon: 'shield-checkmark-outline', title: 'Wear Library Duty ID', desc: 'Visible 8:00 AM–5:00 PM.' },
+    { icon: 'camera-outline', title: 'Before & after photos', desc: 'Snap desk before 8 AM & after 5 PM.' },
     { icon: 'mail-outline', title: '2-day cancellation rule', desc: 'Locks within 2 days of duty.' },
     { icon: 'log-out-outline', title: 'No-show = 1-sem ban', desc: 'Unexcused absence blocks slots.' },
   ];
@@ -302,7 +302,9 @@ export class HomePage implements OnInit {
           { endpointGroup: 'roster' },
         ),
       );
-      this.scheduleFeedback.set(`Schedule confirmed for ${dateItem.shiftDate} (9:00 AM – 5:00 PM) and added to Home.`);
+      this.scheduleFeedback.set(
+        `Schedule confirmed for ${dateItem.shiftDate} (${this.formatHHmm(dateItem.startTime)} – ${this.formatHHmm(dateItem.endTime)}) and added to Home.`,
+      );
       await Promise.all([this.loadAvailableDates(), this.sync.syncNow().catch(() => undefined)]);
     } catch (err) {
       this.scheduleError.set(err instanceof Error ? err.message : 'Unable to confirm schedule.');
@@ -365,6 +367,21 @@ export class HomePage implements OnInit {
       minute: '2-digit',
       timeZone: 'Asia/Manila',
     }).format(d);
+  }
+
+  formatHHmm(hhmm: string): string {
+    const m = /^(\d{2}):(\d{2})$/.exec((hhmm ?? '').trim());
+    if (!m) return hhmm;
+    const h = Number(m[1]);
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${m[2]} ${suffix}`;
+  }
+
+  formatTimeRange(s: ShiftDto): string {
+    const start = this.formatTime(s.startsAt);
+    const end = this.formatTime(s.endsAt);
+    return start !== '—' && end !== '—' ? `${start}–${end}` : '8:00 AM–5:00 PM';
   }
 
   dismissFailedOps(): void {

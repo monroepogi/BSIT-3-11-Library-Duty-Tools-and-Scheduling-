@@ -26,7 +26,7 @@ export function createVitsOpenApiDocument(
     .setDescription(
       'Offline-first Student/OIC mobile sync API and Admin Web management API for University Library duty operations.',
     )
-    .setVersion('1.0')
+    .setVersion('2.0')
     .addBearerAuth()
     .build();
   return SwaggerModule.createDocument(app, swaggerConfig);

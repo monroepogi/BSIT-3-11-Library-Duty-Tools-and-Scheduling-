@@ -1,11 +1,11 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
-    <ion-title>New Entry</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
+      <ion-title>New Entry</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page vits-stack">
     <ion-segment [(ngModel)]="kind">
       <ion-segment-button value="Visitor"><ion-label>Visitor</ion-label></ion-segment-button>

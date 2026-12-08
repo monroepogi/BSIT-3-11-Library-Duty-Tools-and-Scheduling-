@@ -39,11 +39,11 @@ import { AdminAuthService } from '../../core/admin-auth.service';
               </div>
               <div class="admin-field">
                 <label for="sem-req">Semester Required Hours</label>
-                <input id="sem-req" class="admin-input" type="number" name="semReq" [(ngModel)]="semesterRequiredHours" min="1" max="200" required />
+                <input id="sem-req" class="admin-input" type="number" name="semReq" [(ngModel)]="semesterRequiredHours" min="1" max="20" required />
               </div>
               <div class="admin-field">
                 <label for="sem-max">Semester Max Hours</label>
-                <input id="sem-max" class="admin-input" type="number" name="semMax" [(ngModel)]="semesterMaxHours" min="1" max="250" required />
+                <input id="sem-max" class="admin-input" type="number" name="semMax" [(ngModel)]="semesterMaxHours" min="1" max="20" required />
               </div>
               <button type="submit" class="admin-btn">Save Hour Caps</button>
             </form>
@@ -116,8 +116,8 @@ export class SemestersPage implements OnInit {
   readonly feedback = signal<string | null>(null);
 
   weeklyMaxHours = 10;
-  semesterRequiredHours = 60;
-  semesterMaxHours = 72;
+  semesterRequiredHours = 20;
+  semesterMaxHours = 20;
 
   newName = '';
   newStart = '2027-01-11';

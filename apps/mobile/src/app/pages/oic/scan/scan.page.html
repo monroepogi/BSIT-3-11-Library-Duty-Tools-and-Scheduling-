@@ -1,11 +1,11 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
-    <ion-title>Scan student QR</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
+      <ion-title>Scan student QR</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page vits-stack">
     <ion-segment [(ngModel)]="mode">
       <ion-segment-button value="IN"><ion-label>Time-In</ion-label></ion-segment-button>
@@ -15,9 +15,11 @@
     <div class="vits-card vits-row">
       <div style="flex: 1; min-width: 0;">
         <ion-input
-          label="Attendance Time"
+          label="Attendance Time (8 AM – 5 PM)"
           label-placement="stacked"
           type="time"
+          min="08:00"
+          max="17:00"
           fill="outline"
           [(ngModel)]="customTime"
         ></ion-input>

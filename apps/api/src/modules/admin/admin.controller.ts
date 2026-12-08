@@ -210,7 +210,16 @@ export class AdminController {
       }
       record.profile.email = nextEmail;
     }
-    if (body.fullName !== undefined) record.profile.fullName = body.fullName.trim();
+    if (body.fullName !== undefined) {
+      const nextName = body.fullName.trim();
+      record.profile.fullName = nextName;
+      for (const shift of this.store.shifts) {
+        if (shift.userId === id) {
+          shift.userFullName = nextName;
+          this.store.persistence.persistShift(shift);
+        }
+      }
+    }
     if (body.role !== undefined) record.profile.role = body.role;
     if (body.department !== undefined) {
       record.profile.department = normalizeAllowedDepartment(body.department, record.profile.role);
@@ -222,11 +231,11 @@ export class AdminController {
     }
     if (body.renderedMinutes !== undefined) {
       const parsedMinutes = Number(body.renderedMinutes);
-      if (!Number.isFinite(parsedMinutes) || parsedMinutes < 0 || parsedMinutes > 60000) {
+      if (!Number.isFinite(parsedMinutes) || parsedMinutes < 0 || parsedMinutes > 1200) {
         throw new VitsHttpException(
           400,
           'VALIDATION_ERROR',
-          'renderedMinutes must be a finite number between 0 and 60000.',
+          'renderedMinutes must be between 0 and 1200 (20 hours max).',
         );
       }
       const mins = Math.round(parsedMinutes);
@@ -253,7 +262,24 @@ export class AdminController {
       );
     }
     let generatedPassword: string | undefined;
-    if (body.resetPassword) {
+    if (body.newPassword !== undefined && body.newPassword.trim().length > 0) {
+      const nextPass = body.newPassword.trim();
+      if (nextPass.length < 6) {
+        throw new VitsHttpException(
+          400,
+          'VALIDATION_ERROR',
+          'New password must be at least 6 characters long.',
+        );
+      }
+      record.passwordHash = hashPasswordArgon2id(nextPass);
+      this.store.appendAudit(
+        admin,
+        'user.password_updated',
+        'user',
+        id,
+        `Updated password for ${record.profile.fullName}.`,
+      );
+    } else if (body.resetPassword) {
       generatedPassword = generateTempPassword();
       record.passwordHash = hashPasswordArgon2id(generatedPassword);
     }
@@ -664,7 +690,7 @@ export class AdminController {
       totalRenderedMinutes += this.store.hoursByUserId.get(s.profile.id)?.renderedMinutes ?? 0;
     }
     const totalRenderedHours = Math.round((totalRenderedMinutes / 60) * 10) / 10;
-    const targetPerStudent = this.store.hourCap.semesterRequiredHours || 90;
+    const targetPerStudent = this.store.hourCap.semesterRequiredHours || 20;
     const averageCompletionPct =
       students.length > 0
         ? Math.min(100, Math.round((totalRenderedHours / (students.length * targetPerStudent)) * 100))

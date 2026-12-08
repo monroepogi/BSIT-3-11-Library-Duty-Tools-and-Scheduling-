@@ -1,10 +1,10 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>{{ auth.role() === 'OIC' ? 'Calendar' : 'My Roster' }}</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      <ion-title>{{ auth.role() === 'OIC' ? 'Calendar' : 'My Roster' }}</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page vits-stack">
 
     @if (auth.isOffline()) {
@@ -65,16 +65,29 @@
         <div>
           <span [class]="'vits-chip ' + dayStatusTone()">{{ dayStatusLabel() }}</span>
           <h3 class="vits-heading" style="margin: var(--vits-space-2) 0 0;">{{ selectedDate() }}</h3>
-          <div class="vits-muted">{{ selectedDayCount() }}/6 · 9:00 AM–5:00 PM</div>
+          <div class="vits-muted">
+            {{ selectedDayCount() }}/6 ·
+            {{ selectedDayAvail() ? formatHHmm(selectedDayAvail()!.startTime) + '–' + formatHHmm(selectedDayAvail()!.endTime) : '8:00 AM–5:00 PM' }}
+          </div>
         </div>
         @if (auth.role() === 'OIC' && !auth.isOffline()) {
-          <div class="vits-row">
+          <div class="vits-stack" style="align-items: flex-end;">
             @if (selectedDayAvail(); as avail) {
+              <div class="vits-row">
+                <input
+                  type="time"
+                  class="vits-time-input"
+                  min="08:00"
+                  max="17:00"
+                  [(ngModel)]="editEndTime"
+                  aria-label="End time"
+                />
+                <ion-button size="small" [disabled]="busy()" (click)="updateEndTime(avail)">
+                  Save End
+                </ion-button>
+              </div>
               <ion-button size="small" fill="outline" [disabled]="busy()" (click)="toggleDateStatus(avail)">
                 {{ avail.status === 'open' ? 'Close' : 'Reopen' }}
-              </ion-button>
-              <ion-button size="small" color="danger" fill="outline" [disabled]="busy()" (click)="removeAvailableDate(avail.id)">
-                Delete
               </ion-button>
             } @else {
               <ion-button size="small" [disabled]="busy()" (click)="openSelectedDate()">
@@ -97,7 +110,7 @@
             <div class="vits-avatar">{{ initials(s.userFullName) }}</div>
             <div class="vits-student-row-meta">
               <strong>{{ auth.role() === 'OIC' ? s.userFullName : timeLabel(s.startsAt) + '–' + timeLabel(s.endsAt) }}</strong>
-              <span class="vits-muted">PLV CEIT Library · 9:00 AM–5:00 PM</span>
+              <span class="vits-muted">PLV CEIT Library · {{ formatHHmm(timeLabel(s.startsAt)) }}–{{ formatHHmm(timeLabel(s.endsAt)) }}</span>
             </div>
             <span [class]="'vits-chip ' + chip(s.status)">{{ s.status }}</span>
           </button>

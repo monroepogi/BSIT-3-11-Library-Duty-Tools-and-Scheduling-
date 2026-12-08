@@ -1,13 +1,13 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    @if (auth.role() === 'OIC') {
-      <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
-    }
-    <ion-title>{{ auth.role() === 'OIC' ? 'Endorsement Inbox' : 'Shift / Leave' }}</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      @if (auth.role() === 'OIC') {
+        <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
+      }
+      <ion-title>{{ auth.role() === 'OIC' ? 'Endorsement Inbox' : 'Shift / Leave' }}</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page">
 
     @for (r of requests(); track r.id) {

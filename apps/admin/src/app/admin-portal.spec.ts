@@ -83,7 +83,7 @@ describe('AdminAuthService & Guards (Real API Wiring)', () => {
     expect(guardRes instanceof UrlTree).toBe(true);
     expect(router.serializeUrl(guardRes as UrlTree)).toBe('/login');
 
-    const loginPromise = auth.login('student@university.edu', 'VitsDemo123!');
+    const loginPromise = auth.login('student@university.edu', 'password123');
     const req = httpMock.expectOne(`${environment.apiBaseUrl}/v1/auth/login`);
     expect(req.request.headers.get('X-Client-Id')).toBe('admin');
     req.flush(
@@ -109,7 +109,7 @@ describe('AdminAuthService & Guards (Real API Wiring)', () => {
     const httpMock = configureAdminTestingModule();
     const auth = TestBed.inject(AdminAuthService);
 
-    const loginPromise = auth.login('admin@university.edu', 'VitsDemo123!');
+    const loginPromise = auth.login('admin@university.edu', 'password123');
     const req = httpMock.expectOne(`${environment.apiBaseUrl}/v1/auth/login`);
     req.flush({
       accessToken: 'jwt-access',

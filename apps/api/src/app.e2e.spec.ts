@@ -884,11 +884,11 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .expect(201);
     const availId = openRes.body.date.id as string;
     expect(openRes.body.date.status).toBe('open');
-    expect(openRes.body.date.startTime).toBe('09:00');
+    expect(openRes.body.date.startTime).toBe('08:00');
     expect(openRes.body.date.endTime).toBe('17:00');
     expect(openRes.body.date.slotsTotal).toBe(6);
 
-    // First-come, first-served confirmation automatically schedules the 8-hour shift
+    // First-come, first-served confirmation automatically schedules the 9-hour (8am-5pm) shift
     const appRes = await request(app.getHttpServer())
       .post('/v1/shift-applications')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
@@ -897,7 +897,7 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
     const appId = appRes.body.application.id as string;
     expect(appRes.body.application.status).toBe('approved');
     expect(appRes.body.createdShift.shiftDate).toBe(futureWeekday);
-    expect(appRes.body.createdShift.durationMinutes).toBe(480);
+    expect(appRes.body.createdShift.durationMinutes).toBe(540);
 
     await request(app.getHttpServer())
       .post('/v1/shift-applications')
@@ -940,11 +940,41 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       .set('Authorization', `Bearer ${adminAuth.accessToken}`)
       .send({ shiftDate: futureWeekday })
       .expect(201);
-    await request(app.getHttpServer())
+    const reopenedId = reopenRes.body.date.id as string;
+    const finalBook = await request(app.getHttpServer())
       .post('/v1/shift-applications')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
-      .send({ availableDateId: reopenRes.body.date.id })
+      .send({ availableDateId: reopenedId })
       .expect(201);
+
+    // OIC cannot delete a scheduled date (403) but can edit end time (08:00-17:00) cascading to the shift
+    const oicAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    await request(app.getHttpServer())
+      .delete(`/v1/available-dates/${reopenedId}`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .expect(403);
+
+    const oicPatchRes = await request(app.getHttpServer())
+      .patch(`/v1/available-dates/${reopenedId}`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ endTime: '16:00' })
+      .expect(200);
+    expect(oicPatchRes.body.date.endTime).toBe('16:00');
+    expect(store.shifts.find((s) => s.id === finalBook.body.createdShift.id)?.durationMinutes).toBe(480);
+
+    // Admin can set a custom password for a user
+    await request(app.getHttpServer())
+      .patch(`/v1/admin/users/${oicAuth.user.id}`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ newPassword: 'password123' })
+      .expect(200);
   });
 
   it('Admin can edit a student renderedMinutes and reflect across users, summary, and compliance report', async () => {

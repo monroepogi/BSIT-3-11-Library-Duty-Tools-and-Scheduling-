@@ -1,11 +1,11 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
-    <ion-title>New Request</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
+      <ion-title>New Request</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page vits-stack">
     <ion-segment [(ngModel)]="kind">
       <ion-segment-button value="Swap"><ion-label>Shift swap</ion-label></ion-segment-button>
@@ -14,7 +14,7 @@
 
     <ion-select label="Shift" label-placement="floating" fill="outline" placeholder="Choose a shift" [(ngModel)]="selectedShift">
       @for (s of shifts(); track s.id) {
-        <ion-select-option [value]="s.id">{{ s.shiftDate }} • 9:00 AM – 5:00 PM</ion-select-option>
+        <ion-select-option [value]="s.id">{{ s.shiftDate }} • 8:00 AM – 5:00 PM</ion-select-option>
       }
     </ion-select>
 

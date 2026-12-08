@@ -1,10 +1,10 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>{{ auth.role() === 'OIC' ? 'Duty overview' : 'Home' }}</ion-title>
-  </ion-toolbar>
-</ion-header>
-
 <ion-content [fullscreen]="true">
+  <ion-header class="ion-no-border vits-scroll-header">
+    <ion-toolbar>
+      <ion-title>{{ auth.role() === 'OIC' ? 'Duty overview' : 'Home' }}</ion-title>
+    </ion-toolbar>
+  </ion-header>
+
   <div class="vits-page">
 
     @if (auth.isOffline()) {
@@ -75,7 +75,7 @@
             <span class="vits-muted">{{ s.shiftDate }}</span>
           </div>
           <h2>PLV CEIT Library</h2>
-          <p class="vits-muted">9:00 AM–5:00 PM · Daily batch</p>
+          <p class="vits-muted">{{ formatTimeRange(s) }} · Daily batch</p>
           <div class="vits-row" style="margin-top: var(--vits-space-3);">
             <ion-button [color]="auth.onDuty() ? 'danger' : 'primary'" (click)="go('/my-qr')">
               <ion-icon slot="start" name="qr-code-outline"></ion-icon> Show Duty QR
@@ -170,7 +170,7 @@
         @if (selectedDayAvail(); as sel) {
           <div class="vits-card" style="margin-bottom: 0;">
             <div class="vits-row">
-              <strong>{{ sel.shiftDate }} · 9:00 AM–5:00 PM</strong>
+              <strong>{{ sel.shiftDate }} · {{ formatHHmm(sel.startTime) }}–{{ formatHHmm(sel.endTime) }}</strong>
               <span [class]="'vits-chip ' + (sel.slotsTaken >= sel.slotsTotal ? 'bad' : 'ok')">
                 {{ sel.slotsTaken }}/{{ sel.slotsTotal }}
               </span>
@@ -205,7 +205,7 @@
             <div class="vits-row">
               <div>
                 <strong>{{ c.shiftDate }}</strong>
-                <div class="vits-muted">9:00 AM–5:00 PM · 8h</div>
+                <div class="vits-muted">{{ formatTimeRange(c) }}</div>
               </div>
               @if (c.status === 'in_progress') {
                 <span class="vits-chip ok">On duty</span>
@@ -245,7 +245,7 @@
         <div>
           <span class="vits-chip ok">Today’s coverage</span>
           <strong>{{ clockedIn().length }} <small>/ 6 students</small></strong>
-          <div class="vits-muted">PLV CEIT Library · 9:00 AM–5:00 PM</div>
+          <div class="vits-muted">PLV CEIT Library · 8:00 AM–5:00 PM</div>
         </div>
         <div class="vits-oic-donut">
           <svg viewBox="0 0 36 36">
@@ -272,7 +272,7 @@
             <span [class]="'vits-chip ' + (todayBatch().length >= 6 ? 'info' : 'warn')">{{ todayBatch().length }}/6</span>
             <strong>PLV CEIT Library</strong>
           </div>
-          <span class="vits-muted">9:00 AM–5:00 PM</span>
+          <span class="vits-muted">8:00 AM–5:00 PM</span>
         </div>
         @for (s of todayBatch(); track s.id) {
           <button type="button" class="vits-student-row" (click)="openStudentDetail(s)">
@@ -280,7 +280,7 @@
             <div class="vits-student-row-meta">
               <strong>{{ s.userFullName }}</strong>
               <span class="vits-muted">
-                @if (s.attendance.checkInAt) { Time-In {{ formatTime(s.attendance.checkInAt) }} } @else { Scheduled · 9:00 AM–5:00 PM }
+                @if (s.attendance.checkInAt) { Time-In {{ formatTime(s.attendance.checkInAt) }} } @else { Scheduled · {{ formatTimeRange(s) }} }
               </span>
             </div>
             <span [class]="'vits-chip ' + statusChip(s.status)">
@@ -353,7 +353,7 @@
               </div>
               <div>
                 <small>Window</small>
-                <strong>9:00 AM–5:00 PM</strong>
+                <strong>{{ formatTimeRange(detail) }}</strong>
               </div>
               <div>
                 <small>Sync</small>

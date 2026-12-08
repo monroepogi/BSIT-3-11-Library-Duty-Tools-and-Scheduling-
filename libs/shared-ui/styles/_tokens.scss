@@ -909,3 +909,13 @@ ion-tab-button.vits-tab-center {
 .vits-qr canvas { width: 100%; height: 100%; display: block; }
 .vits-bar { height: 6px; border-radius: 3px; background: var(--vits-soft-ink); overflow: hidden; }
 .vits-bar > span { display: block; height: 100%; background: var(--vits-gradient); transition: width 1s linear; }
+.vits-scroll-header { position: relative; box-shadow: none; }
+.vits-scroll-header ion-toolbar { --border-width: 0; }
+.vits-time-input {
+  border: 1px solid var(--vits-border);
+  border-radius: var(--vits-radius-sm);
+  padding: 6px 10px;
+  background: var(--vits-surface);
+  color: var(--vits-ink);
+  font: inherit;
+}
