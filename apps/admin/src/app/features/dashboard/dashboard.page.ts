@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ComplianceReportDto, DualDatabaseHealthDto } from '@vits/shared-types';
 import { AdminApiService } from '../../core/admin-api.service';
@@ -136,6 +136,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
 export class DashboardPage implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly auth = inject(AdminAuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly report = signal<ComplianceReportDto | null>(null);
   readonly dbHealth = signal<DualDatabaseHealthDto | null>(null);
@@ -145,11 +146,27 @@ export class DashboardPage implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+    if (typeof window !== 'undefined') {
+      const triggerRefresh = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!this.loading() && !this.dbBusy()) {
+          void this.load(true);
+        }
+      };
+      const timer = setInterval(triggerRefresh, 10_000);
+      window.addEventListener('focus', triggerRefresh);
+      this.destroyRef.onDestroy(() => {
+        clearInterval(timer);
+        window.removeEventListener('focus', triggerRefresh);
+      });
+    }
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    this.error.set(null);
+  async load(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
     try {
       const [rep, db] = await Promise.all([
         this.api.getComplianceReport(),
@@ -158,9 +175,13 @@ export class DashboardPage implements OnInit {
       this.report.set(rep);
       this.dbHealth.set(db);
     } catch (err) {
-      this.error.set(this.auth.extractErrorMessage(err));
+      if (!silent) {
+        this.error.set(this.auth.extractErrorMessage(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (!silent) {
+        this.loading.set(false);
+      }
     }
   }
 

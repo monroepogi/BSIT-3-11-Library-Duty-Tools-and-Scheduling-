@@ -80,18 +80,27 @@ export class AuthService implements AuthSessionPort {
     if (this.restored) return;
     this.restored = true;
     await this.db.init();
-    const [cachedProfile, storedRefresh, hasPin] = await Promise.all([
+    const [cachedProfile, storedAccess, storedRefresh, hasPin] = await Promise.all([
       this.vault.getCachedProfile(),
+      this.vault.getAccessToken(),
       this.vault.getRefreshToken(),
       this.vault.hasOfflinePin(),
     ]);
+    this.accessToken = storedAccess;
     this.refreshTokenCache = storedRefresh;
     this.hasPinConfigured.set(hasPin);
 
     if (cachedProfile && storedRefresh) {
       this.currentUser.set(cachedProfile);
-      // Require offline PIN unlock when resuming from disk without an in-memory access token
-      this.locked.set(true);
+      // Only prompt for offline PIN when resuming offline without an active token; stay unlocked on web/online refresh
+      if (!storedAccess && !this.connectivity.isOnline() && hasPin) {
+        this.locked.set(true);
+      } else {
+        this.locked.set(false);
+        if (this.connectivity.isOnline()) {
+          void this.sync.syncNow().catch(() => undefined);
+        }
+      }
     }
   }
 
@@ -109,6 +118,7 @@ export class AuthService implements AuthSessionPort {
     this.currentUser.set(tokens.user);
     this.locked.set(false);
     this.sessionMessage.set(null);
+    void this.vault.setAccessToken(tokens.accessToken);
     void this.vault.setRefreshToken(tokens.refreshToken);
     void this.vault.setCachedProfile(tokens.user);
     void this.trustRepo.setProfile(tokens.user);
@@ -171,7 +181,8 @@ export class AuthService implements AuthSessionPort {
     if (!this.currentUser()) return;
     this.accessToken = null;
     this.locked.set(true);
-    void this.router.navigateByUrl('/unlock');
+    void this.vault.setAccessToken(null);
+    void this.router.navigateByUrl('/unlock').catch(() => undefined);
   }
 
   async unlockWithPin(pin: string): Promise<boolean> {

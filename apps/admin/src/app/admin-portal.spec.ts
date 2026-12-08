@@ -49,6 +49,9 @@ const SAMPLE_REPORT: ComplianceReportDto = {
 };
 
 function configureAdminTestingModule(): HttpTestingController {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('vits.admin.session.v1');
+  }
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -64,6 +67,9 @@ function configureAdminTestingModule(): HttpTestingController {
 describe('AdminAuthService & Guards (Real API Wiring)', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('vits.admin.session.v1');
+    }
   });
 
   it('blocks unauthenticated navigation and rejects non-admin 403 from real API', async () => {
@@ -115,6 +121,34 @@ describe('AdminAuthService & Guards (Real API Wiring)', () => {
     const user = await loginPromise;
     expect(user.role).toBe('admin');
 
+    const allowed = TestBed.runInInjectionContext(() =>
+      adminRoleGuard({} as never, {} as never),
+    );
+    expect(allowed).toBe(true);
+  });
+
+  it('restores admin session from localStorage across page refreshes', () => {
+    localStorage.setItem(
+      'vits.admin.session.v1',
+      JSON.stringify({
+        accessToken: 'jwt-persisted',
+        refreshToken: 'jwt-persisted-refresh',
+        user: ADMIN_USER,
+      }),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideVitsNetwork(environment),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AUTH_SESSION_PORT, useExisting: AdminAuthService },
+      ],
+    });
+    const auth = TestBed.inject(AdminAuthService);
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.isAdmin()).toBe(true);
+    expect(auth.getAccessToken()).toBe('jwt-persisted');
     const allowed = TestBed.runInInjectionContext(() =>
       adminRoleGuard({} as never, {} as never),
     );

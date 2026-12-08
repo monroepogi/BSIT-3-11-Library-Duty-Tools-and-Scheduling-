@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -8,6 +9,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-error';
 import { loadApiConfig } from './common/config';
+import { PostgresSyncBridge } from './database/postgres-sync.bridge';
 
 export function createVitsOpenApiDocument(
   app: Awaited<ReturnType<typeof NestFactory.create>>,
@@ -106,6 +108,22 @@ export async function configureVitsApp(
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const cfg = await configureVitsApp(app, cfgShouldLimit());
+  const bridge = app.get(PostgresSyncBridge);
+  app.use((req: IncomingMessage, _res: ServerResponse, next: (err?: unknown) => void) => {
+    const url = req.url ?? '';
+    if (
+      req.method !== 'OPTIONS' &&
+      !url.startsWith('/v1/health') &&
+      !url.startsWith('/v1/admin/database/')
+    ) {
+      void bridge
+        .refreshForRequest()
+        .then(() => next())
+        .catch(() => next());
+      return;
+    }
+    next();
+  });
   await app.listen(cfg.port);
   console.log(`VITS API listening on http://localhost:${cfg.port}/v1 (OpenAPI: /v1/docs)`);
 }

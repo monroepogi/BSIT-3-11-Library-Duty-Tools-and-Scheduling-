@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   ALLOWED_DEPARTMENTS,
@@ -336,6 +336,7 @@ const SAMPLE_JSON = JSON.stringify(
 export class UsersPage implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly auth = inject(AdminAuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly users = signal<UserProfileDto[]>([]);
   readonly sections = signal<SectionDto[]>([]);
@@ -388,11 +389,27 @@ export class UsersPage implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+    if (typeof window !== 'undefined') {
+      const triggerRefresh = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!this.loading() && !this.saving() && !this.showUserModal() && !this.showCsvModal()) {
+          void this.load(true);
+        }
+      };
+      const timer = setInterval(triggerRefresh, 10_000);
+      window.addEventListener('focus', triggerRefresh);
+      this.destroyRef.onDestroy(() => {
+        clearInterval(timer);
+        window.removeEventListener('focus', triggerRefresh);
+      });
+    }
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    this.error.set(null);
+  async load(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
     try {
       const [usersRes, secRes] = await Promise.all([
         this.api.getUsers(),
@@ -401,9 +418,13 @@ export class UsersPage implements OnInit {
       this.users.set(usersRes.users);
       this.sections.set(secRes.sections);
     } catch (err) {
-      this.error.set(this.auth.extractErrorMessage(err));
+      if (!silent) {
+        this.error.set(this.auth.extractErrorMessage(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (!silent) {
+        this.loading.set(false);
+      }
     }
   }
 

@@ -41,9 +41,10 @@ export class MyQrPage implements AfterViewInit, OnDestroy {
   readonly error = signal<string | null>(null);
   private timer?: ReturnType<typeof setInterval>;
   private pollTimer?: ReturnType<typeof setInterval>;
-  private initialCheckInAt: string | null = null;
-  private initialCheckOutAt: string | null = null;
-  private initialStatus: string | null = null;
+  private baselineByShiftId = new Map<
+    string,
+    { status: string; checkInAt: string | null; checkOutAt: string | null }
+  >();
   private leavingOnScan = false;
 
   ngAfterViewInit(): void {
@@ -140,15 +141,19 @@ export class MyQrPage implements AfterViewInit, OnDestroy {
   }
 
   private captureBaselineAttendance(): void {
-    const shift = this.currentStudentShift();
-    this.initialCheckInAt = shift?.attendance.checkInAt ?? null;
-    this.initialCheckOutAt = shift?.attendance.checkOutAt ?? null;
-    this.initialStatus = shift?.status ?? null;
+    this.baselineByShiftId.clear();
+    for (const shift of this.studentActiveShifts()) {
+      this.baselineByShiftId.set(shift.id, {
+        status: shift.status,
+        checkInAt: shift.attendance.checkInAt ?? null,
+        checkOutAt: shift.attendance.checkOutAt ?? null,
+      });
+    }
   }
 
-  private currentStudentShift() {
+  private studentActiveShifts() {
     const uid = this.auth.currentUser()?.id;
-    return this.shiftsRepo.shifts().find((s) => s.userId === uid && s.status !== 'cancelled');
+    return this.shiftsRepo.shifts().filter((s) => s.userId === uid && s.status !== 'cancelled');
   }
 
   private start(): void {
@@ -177,25 +182,33 @@ export class MyQrPage implements AfterViewInit, OnDestroy {
     await this.sync.syncNow().catch(() => undefined);
     if (this.leavingOnScan) return;
 
-    const latest = this.currentStudentShift();
-    if (!latest) return;
+    for (const latest of this.studentActiveShifts()) {
+      const prev = this.baselineByShiftId.get(latest.id);
+      const checkedOutNow =
+        (prev && latest.attendance.checkOutAt && latest.attendance.checkOutAt !== prev.checkOutAt) ||
+        (!prev &&
+          latest.attendance.checkOutAt &&
+          Math.abs(Date.now() - Date.parse(latest.attendance.checkOutAt)) < 180_000);
+      if (checkedOutNow) {
+        this.leavingOnScan = true;
+        this.stop();
+        await this.auth.notify('Time-Out successful!');
+        void this.nav.navigateBack('/student/home');
+        return;
+      }
 
-    if (latest.attendance.checkOutAt && latest.attendance.checkOutAt !== this.initialCheckOutAt) {
-      this.leavingOnScan = true;
-      this.stop();
-      await this.auth.notify('Time-Out successful!');
-      void this.nav.navigateBack('/student/home');
-      return;
-    }
-
-    if (
-      (latest.attendance.checkInAt && latest.attendance.checkInAt !== this.initialCheckInAt) ||
-      (latest.status === 'in_progress' && this.initialStatus !== 'in_progress')
-    ) {
-      this.leavingOnScan = true;
-      this.stop();
-      await this.auth.notify('Time-In successful!');
-      void this.nav.navigateBack('/student/home');
+      const checkedInNow =
+        (prev &&
+          ((latest.attendance.checkInAt && latest.attendance.checkInAt !== prev.checkInAt) ||
+            (latest.status === 'in_progress' && prev.status !== 'in_progress'))) ||
+        (!prev && latest.status === 'in_progress');
+      if (checkedInNow) {
+        this.leavingOnScan = true;
+        this.stop();
+        await this.auth.notify('Time-In successful!');
+        void this.nav.navigateBack('/student/home');
+        return;
+      }
     }
   }
 

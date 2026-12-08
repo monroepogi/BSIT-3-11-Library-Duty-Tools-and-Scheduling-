@@ -47,6 +47,7 @@ export const VAULT_STORAGE_ADAPTER = new InjectionToken<VaultStorageAdapter>('VI
 });
 
 const KEYS = {
+  accessToken: 'vits.vault.access_token',
   refreshToken: 'vits.vault.refresh_token',
   profile: 'vits.vault.profile',
   pinHash: 'vits.vault.pin_hash',
@@ -62,6 +63,15 @@ export class SecureVaultService {
   private readonly storage = inject(VAULT_STORAGE_ADAPTER);
   private readonly bootTimeWallMs = Date.now();
   private bootIdMemo: string | null = null;
+
+  async getAccessToken(): Promise<string | null> {
+    return this.storage.get(KEYS.accessToken);
+  }
+
+  async setAccessToken(token: string | null): Promise<void> {
+    if (token === null) await this.storage.remove(KEYS.accessToken);
+    else await this.storage.set(KEYS.accessToken, token);
+  }
 
   async getRefreshToken(): Promise<string | null> {
     return this.storage.get(KEYS.refreshToken);
@@ -158,6 +168,7 @@ export class SecureVaultService {
 
   async clearSessionSecrets(): Promise<void> {
     await Promise.all([
+      this.storage.remove(KEYS.accessToken),
       this.storage.remove(KEYS.refreshToken),
       this.storage.remove(KEYS.profile),
       this.storage.remove(KEYS.pinHash),

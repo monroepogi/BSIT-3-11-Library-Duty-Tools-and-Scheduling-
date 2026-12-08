@@ -68,10 +68,32 @@ export class SyncService {
 
     if (typeof window !== 'undefined') {
       this.pollTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         if (hasSession() && this.connectivity.isOnline()) {
           void this.syncNow().catch(() => undefined);
         }
-      }, 15_000);
+      }, 5_000);
+
+      const onFocus = () => {
+        if (hasSession() && this.connectivity.isOnline()) {
+          void this.syncNow().catch(() => undefined);
+        }
+      };
+      const onVisibility = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          onFocus();
+        }
+      };
+      window.addEventListener('focus', onFocus);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', onVisibility);
+      }
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('focus', onFocus);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', onVisibility);
+        }
+      });
     }
 
     this.destroyRef.onDestroy(() => {

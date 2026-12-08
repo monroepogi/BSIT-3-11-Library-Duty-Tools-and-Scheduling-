@@ -11,6 +11,8 @@ import {
   VitsApiError,
 } from '@vits/shared-types';
 
+const STORAGE_KEY = 'vits.admin.session.v1';
+
 @Injectable({ providedIn: 'root' })
 export class AdminAuthService implements AuthSessionPort {
   private readonly api = inject(ApiClient);
@@ -23,6 +25,10 @@ export class AdminAuthService implements AuthSessionPort {
   readonly sessionMessage = signal<string | null>(null);
   readonly isAuthenticated = computed(() => this.currentUser() !== null && this.accessToken !== null);
   readonly isAdmin = computed(() => this.currentUser()?.role === 'admin');
+
+  constructor() {
+    this.restoreSessionFromStorage();
+  }
 
   getAccessToken(): string | null {
     return this.accessToken;
@@ -37,6 +43,7 @@ export class AdminAuthService implements AuthSessionPort {
     this.refreshToken = tokens.refreshToken;
     this.currentUser.set(tokens.user);
     this.sessionMessage.set(null);
+    this.persistSessionToStorage(tokens);
   }
 
   onSessionInvalidated(reason: 'revoked' | 'expired'): void {
@@ -95,5 +102,58 @@ export class AdminAuthService implements AuthSessionPort {
     this.accessToken = null;
     this.refreshToken = null;
     this.currentUser.set(null);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+  }
+
+  private persistSessionToStorage(tokens: AuthTokensResponseDto): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          user: tokens.user,
+        }),
+      );
+    } catch {
+      // Ignore storage quota/restriction errors
+    }
+  }
+
+  private restoreSessionFromStorage(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        accessToken?: unknown;
+        refreshToken?: unknown;
+        user?: UserProfileDto;
+      };
+      if (
+        typeof parsed.accessToken === 'string' &&
+        parsed.accessToken &&
+        typeof parsed.refreshToken === 'string' &&
+        parsed.user &&
+        typeof parsed.user.id === 'string'
+      ) {
+        this.accessToken = parsed.accessToken;
+        this.refreshToken = parsed.refreshToken;
+        this.currentUser.set(parsed.user);
+      }
+    } catch {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
   }
 }

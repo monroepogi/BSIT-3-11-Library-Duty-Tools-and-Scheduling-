@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   getLibraryDateString,
@@ -320,6 +320,7 @@ function buildMonthCells(
 export class SchedulePage implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly auth = inject(AdminAuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly days: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   readonly templates = signal<ScheduleTemplateDto[]>([]);
@@ -383,11 +384,27 @@ export class SchedulePage implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+    if (typeof window !== 'undefined') {
+      const triggerRefresh = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (!this.loading() && !this.publishing()) {
+          void this.load(true);
+        }
+      };
+      const timer = setInterval(triggerRefresh, 10_000);
+      window.addEventListener('focus', triggerRefresh);
+      this.destroyRef.onDestroy(() => {
+        clearInterval(timer);
+        window.removeEventListener('focus', triggerRefresh);
+      });
+    }
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    this.error.set(null);
+  async load(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
     try {
       const [tplRes, secRes, availRes, appRes] = await Promise.all([
         this.api.getScheduleTemplates(),
@@ -403,9 +420,13 @@ export class SchedulePage implements OnInit {
         this.sectionId = secRes.sections[0].id;
       }
     } catch (err) {
-      this.error.set(this.auth.extractErrorMessage(err));
+      if (!silent) {
+        this.error.set(this.auth.extractErrorMessage(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (!silent) {
+        this.loading.set(false);
+      }
     }
   }
 

@@ -29,6 +29,21 @@ import {
 } from '../repositories/in-memory.store';
 import { DualSupabaseService } from './dual-supabase.service';
 
+function formatPgDate(val: unknown): string {
+  if (val instanceof Date) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(val ?? '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return s.slice(0, 10);
+  }
+  const parsed = new Date(s);
+  return Number.isNaN(parsed.getTime()) ? s.slice(0, 10) : parsed.toISOString().slice(0, 10);
+}
+
 @Injectable()
 export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PostgresSyncBridge.name);
@@ -794,8 +809,8 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
         ...semRes.rows.map((r) => ({
           id: String(r['id']),
           name: String(r['name']),
-          startDate: new Date(String(r['start_date'])).toISOString().slice(0, 10),
-          endDate: new Date(String(r['end_date'])).toISOString().slice(0, 10),
+          startDate: formatPgDate(r['start_date']),
+          endDate: formatPgDate(r['end_date']),
           isActive: Boolean(r['is_active']),
           publishedShiftsCount: Number(r['published_shifts_count'] ?? 0),
         })),
@@ -867,7 +882,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           userId: String(r['user_id']),
           userFullName: stu?.profile.fullName ?? String(r['user_id']),
           oicName: String(r['oic_name']),
-          shiftDate: new Date(String(r['shift_date'])).toISOString().slice(0, 10),
+          shiftDate: formatPgDate(r['shift_date']),
           startsAt: new Date(String(r['starts_at'])).toISOString(),
           endsAt: new Date(String(r['ends_at'])).toISOString(),
           durationMinutes: Number(r['duration_minutes']),
@@ -972,7 +987,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           affiliation: r['affiliation'] as VisitorLogDto['affiliation'],
           collegeOrOrg: (r['college_or_org'] as string) ?? null,
           purpose: String(r['purpose']),
-          logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
+          logDate: formatPgDate(r['log_date']),
           checkedInAt: new Date(String(r['checked_in_at'])).toISOString(),
           checkedOutAt: r['checked_out_at'] ? new Date(String(r['checked_out_at'])).toISOString() : null,
           notes: (r['notes'] as string) ?? null,
@@ -998,7 +1013,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
         lockerOrClaimTag: String(r['locker_or_claim_tag']),
         itemDescription: (r['item_description'] as string) ?? null,
         status: r['status'] as BaggageRecordDto['status'],
-        logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
+        logDate: formatPgDate(r['log_date']),
         depositedAt: new Date(String(r['deposited_at'])).toISOString(),
         receivedByName: String(r['received_by_name']),
         returnedAt: r['returned_at'] ? new Date(String(r['returned_at'])).toISOString() : null,
@@ -1027,7 +1042,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
         borrowerDepartment: (r['borrower_department'] as string) ?? null,
         collateralIdType: (r['collateral_id_type'] as string) ?? null,
         status: r['status'] as PaperLoanDto['status'],
-        logDate: new Date(String(r['log_date'])).toISOString().slice(0, 10),
+        logDate: formatPgDate(r['log_date']),
         borrowedAt: new Date(String(r['borrowed_at'])).toISOString(),
         issuedByName: String(r['issued_by_name']),
         returnedAt: r['returned_at'] ? new Date(String(r['returned_at'])).toISOString() : null,
@@ -1155,7 +1170,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           semesterId: String(r['semester_id']),
           sectionId: secId,
           sectionName: secMap.get(secId)?.name ?? this.store.getSectionName(secId),
-          shiftDate: new Date(String(r['shift_date'])).toISOString().slice(0, 10),
+          shiftDate: formatPgDate(r['shift_date']),
           startTime: String(r['start_time']),
           endTime: String(r['end_time']),
           slotsTotal: Number(r['slots_total']),

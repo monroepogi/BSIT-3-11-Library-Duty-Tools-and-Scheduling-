@@ -258,7 +258,7 @@ ion-tab-button.tab-selected ion-icon {
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: var(--vits-space-4) var(--vits-space-4) calc(var(--vits-space-5) + 84px);
+  padding: var(--vits-space-4) var(--vits-space-4) calc(var(--vits-space-5) + 124px);
 }
 .vits-center { min-height: 85vh; justify-content: center; text-align: center; }
 .vits-center-text { text-align: center; }
@@ -599,7 +599,7 @@ ion-tab-button.tab-selected ion-icon {
 .vits-oic-scan-fab {
   position: fixed;
   right: max(16px, calc(50% - 260px));
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   height: 54px;
   padding: 0 18px;

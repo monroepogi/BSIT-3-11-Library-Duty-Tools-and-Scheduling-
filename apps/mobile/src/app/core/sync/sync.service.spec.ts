@@ -129,9 +129,12 @@ describe('Mobile Offline Persistence, Transaction Rollback & Cache-First UI (Pha
     const outbox2 = TestBed.inject(OutboxRepository);
 
     await auth2.ensureInitialized();
+    expect(auth2.locked()).toBe(false);
+    auth2.lockSession();
     expect(auth2.locked()).toBe(true);
     expect(await auth2.unlockWithPin('0000')).toBe(false);
     expect(await auth2.unlockWithPin('2580')).toBe(true);
+    expect(auth2.locked()).toBe(false);
     expect(outbox2.pendingCount()).toBe(1);
     expect(tasksRepo2.tasks()[0].status).toBe('done');
     expect(tasksRepo2.tasks()[0].pendingSync).toBe(true);
