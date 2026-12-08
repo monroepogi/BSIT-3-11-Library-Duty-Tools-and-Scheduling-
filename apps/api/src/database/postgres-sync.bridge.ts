@@ -50,8 +50,9 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PostgresSyncBridge.name);
   private writeChain: Promise<void> = Promise.resolve();
   private inFlightRefresh: Promise<void> | null = null;
+  private schemaChecked = false;
   private lastHydratedAt = 0;
-  private readonly refreshTtlMs = 1_000;
+  private readonly refreshTtlMs = 5_000;
 
   constructor(
     @Inject(DualSupabaseService) private readonly dualDb: DualSupabaseService,
@@ -398,10 +399,11 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
         write(
           `INSERT INTO public.leave_requests (
              id, semester_id, section_id, requester_user_id, shift_id, leave_type, reason,
-             status, endorsed_by, endorsed_at, decided_by, decided_at, decision_remarks, created_at, version
+             attachments_json, status, endorsed_by, endorsed_at, decided_by, decided_at, decision_remarks, created_at, version
            )
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16)
            ON CONFLICT (id) DO UPDATE SET
+             attachments_json = EXCLUDED.attachments_json,
              status = EXCLUDED.status,
              endorsed_by = EXCLUDED.endorsed_by,
              endorsed_at = EXCLUDED.endorsed_at,
@@ -417,6 +419,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
             r.shiftId,
             r.leaveType,
             r.reason,
+            JSON.stringify(r.attachments ?? []),
             r.status,
             r.endorsedBy,
             r.endorsedAt,
@@ -743,18 +746,29 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
   }
 
   private async hydrateStoreFromDatabase(): Promise<void> {
-    await this.dualDb
-      .writeWithMirror(
-        'ALTER TABLE public.users ADD COLUMN IF NOT EXISTS rendered_minutes INTEGER NOT NULL DEFAULT 0',
-        [],
-      )
-      .catch(() => undefined);
+    if (!this.schemaChecked) {
+      this.schemaChecked = true;
+      await Promise.all([
+        this.dualDb
+          .writeWithMirror(
+            'ALTER TABLE public.users ADD COLUMN IF NOT EXISTS rendered_minutes INTEGER NOT NULL DEFAULT 0',
+            [],
+          )
+          .catch(() => undefined),
+        this.dualDb
+          .writeWithMirror(
+            "ALTER TABLE public.leave_requests ADD COLUMN IF NOT EXISTS attachments_json JSONB NOT NULL DEFAULT '[]'::jsonb",
+            [],
+          )
+          .catch(() => undefined),
+      ]);
+    }
 
     const usersRes = await this.dualDb.query<Record<string, unknown>>(
       `SELECT id, university_id, email, full_name, role, department, active, password_hash, section_ids, section_names, COALESCE(rendered_minutes, 0) AS rendered_minutes
        FROM public.users
        ORDER BY (role != 'student') DESC, (id LIKE 'usr-%') DESC, updated_at DESC
-       LIMIT 500`,
+       LIMIT 1000`,
     );
     if (usersRes.rows.length === 0) {
       return;
@@ -800,27 +814,39 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       attRes,
       chgRes,
       msgRes,
+      availRes,
+      appRes,
     ] = await Promise.all([
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.semesters ORDER BY start_date ASC'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sections ORDER BY code ASC'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.hour_caps LIMIT 1'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.schedule_templates LIMIT 200'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.shifts ORDER BY starts_at DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.shifts ORDER BY starts_at DESC LIMIT 600'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.swap_requests ORDER BY created_at DESC LIMIT 300'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.leave_requests ORDER BY created_at DESC LIMIT 300'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.request_events ORDER BY created_at DESC LIMIT 500'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.visitor_logs ORDER BY checked_in_at DESC LIMIT 500'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.baggage_records ORDER BY deposited_at DESC LIMIT 500'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.paper_loans ORDER BY borrowed_at DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.visitor_logs ORDER BY checked_in_at DESC LIMIT 600'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.baggage_records ORDER BY deposited_at DESC LIMIT 600'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.paper_loans ORDER BY borrowed_at DESC LIMIT 600'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sync_batches ORDER BY received_at DESC LIMIT 100'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.discrepancies ORDER BY occurred_at DESC LIMIT 500'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.audit_log ORDER BY created_at DESC LIMIT 200'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sessions WHERE revoked = FALSE ORDER BY created_at DESC LIMIT 200'),
-      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.attendance ORDER BY oic_ts DESC LIMIT 500'),
+      this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.attendance ORDER BY oic_ts DESC LIMIT 600'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.change_ledger ORDER BY change_seq DESC LIMIT 500'),
       this.dualDb
         .query<Record<string, unknown>>(
-          'SELECT id, sender_user_id, recipient_user_id, body, created_at FROM public.messages ORDER BY created_at ASC LIMIT 500',
+          'SELECT id, sender_user_id, recipient_user_id, body, created_at FROM public.messages ORDER BY created_at DESC LIMIT 300',
+        )
+        .catch(() => ({ rows: [] as Record<string, unknown>[] })),
+      this.dualDb
+        .query<Record<string, unknown>>(
+          'SELECT * FROM public.available_shift_dates ORDER BY shift_date ASC LIMIT 300',
+        )
+        .catch(() => ({ rows: [] as Record<string, unknown>[] })),
+      this.dualDb
+        .query<Record<string, unknown>>(
+          'SELECT * FROM public.shift_applications ORDER BY created_at DESC LIMIT 600',
         )
         .catch(() => ({ rows: [] as Record<string, unknown>[] })),
     ]);
@@ -1013,7 +1039,9 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
           shiftLabel: String(r['shift_id']),
           leaveType: r['leave_type'] as LeaveRequestDto['leaveType'],
           reason: String(r['reason']),
-          attachments: [],
+          attachments: Array.isArray(r['attachments_json'])
+            ? (r['attachments_json'] as LeaveRequestDto['attachments'])
+            : [],
           status: r['status'] as LeaveRequestDto['status'],
           endorsedBy: (r['endorsed_by'] as string) ?? null,
           endorsedAt: r['endorsed_at'] ? new Date(String(r['endorsed_at'])).toISOString() : null,
@@ -1222,15 +1250,6 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      const [availRes, appRes] = await Promise.all([
-        this.dualDb.query<Record<string, unknown>>(
-          'SELECT * FROM public.available_shift_dates ORDER BY shift_date ASC LIMIT 300',
-        ),
-        this.dualDb.query<Record<string, unknown>>(
-          'SELECT * FROM public.shift_applications ORDER BY created_at DESC LIMIT 300',
-        ),
-      ]);
-
       const availMap = new Map<string, AvailableShiftDateDto>();
       const list: AvailableShiftDateDto[] = availRes.rows.map((r) => {
         const secId = String(r['section_id']);

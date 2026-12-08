@@ -4,7 +4,7 @@ export const environment: EnvironmentConfig = {
   production: true,
   clientId: 'admin',
   apiBaseUrl: '',
-  requestTimeoutMs: 10_000,
+  requestTimeoutMs: 25_000,
   libraryTimezone: 'Asia/Manila',
   useMockApi: false,
   mockEndpoints: {

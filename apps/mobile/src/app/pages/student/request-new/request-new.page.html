@@ -1,7 +1,7 @@
 <ion-content [fullscreen]="true">
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
-      <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
+      <ion-buttons slot="start"><ion-back-button defaultHref="/student/requests"></ion-back-button></ion-buttons>
       <ion-title>New Request</ion-title>
     </ion-toolbar>
   </ion-header>
@@ -70,7 +70,7 @@
 
     @if (kind === 'Leave') {
       <div class="vits-muted">
-        Submitting leave frees up this duty day immediately so you can choose another open day from Home.
+        Submitting leave sends your request for OIC endorsement and Admin approval. Your shift is released once approved.
       </div>
       <input #file type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden (change)="onFile($event)" />
       <ion-button fill="outline" (click)="file.click()">

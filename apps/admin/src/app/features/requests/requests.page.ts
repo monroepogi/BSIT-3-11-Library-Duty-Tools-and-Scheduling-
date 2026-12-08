@@ -1,6 +1,9 @@
+import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { LeaveRequestDto, SwapRequestDto } from '@vits/shared-types';
+import { ENVIRONMENT_CONFIG } from '@vits/shared-network';
+import type { AttachmentMetaDto, LeaveRequestDto, SwapRequestDto } from '@vits/shared-types';
+import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../../core/admin-api.service';
 import { AdminAuthService } from '../../core/admin-auth.service';
 
@@ -13,6 +16,7 @@ interface UnifiedRequestRow {
   reason: string;
   status: string;
   endorsedBy: string | null;
+  attachments?: AttachmentMetaDto[];
 }
 
 @Component({
@@ -71,7 +75,18 @@ interface UnifiedRequestRow {
                 <td><strong>{{ r.requesterName }}</strong></td>
                 <td>{{ r.sectionName }}</td>
                 <td>{{ r.detail }}</td>
-                <td>{{ r.reason }}</td>
+                <td>
+                  {{ r.reason }}
+                  @if (r.attachments && r.attachments.length > 0) {
+                    <div class="vits-row">
+                      @for (att of r.attachments; track att.id) {
+                        <button type="button" class="admin-btn secondary sm" (click)="openAttachment(att)">
+                          View {{ att.fileName }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </td>
                 <td>
                   <span
                     class="vits-chip"
@@ -106,6 +121,8 @@ interface UnifiedRequestRow {
 export class RequestsPage implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly auth = inject(AdminAuthService);
+  private readonly http = inject(HttpClient, { optional: true });
+  private readonly env = inject(ENVIRONMENT_CONFIG, { optional: true });
 
   private readonly swaps = signal<SwapRequestDto[]>([]);
   private readonly leaves = signal<LeaveRequestDto[]>([]);
@@ -135,6 +152,7 @@ export class RequestsPage implements OnInit {
       reason: l.reason,
       status: l.status,
       endorsedBy: l.endorsedBy,
+      attachments: l.attachments,
     }));
     const all = [...mappedSwaps, ...mappedLeaves];
     return filter === 'all' ? all : all.filter((r) => r.status === filter);
@@ -169,6 +187,20 @@ export class RequestsPage implements OnInit {
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    }
+  }
+
+  async openAttachment(att: AttachmentMetaDto): Promise<void> {
+    if (!this.http || !this.env) return;
+    try {
+      const base = this.env.apiBaseUrl.replace(/\/+$/, '');
+      const blob = await firstValueFrom(
+        this.http.get(`${base}/v1/attachments/${att.id}/download`, { responseType: 'blob' }),
+      );
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      this.error.set('Unable to open attachment file.');
     }
   }
 }

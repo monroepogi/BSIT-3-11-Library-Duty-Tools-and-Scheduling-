@@ -71,7 +71,11 @@ export class TasksPage implements OnInit {
   readonly showForm = signal(false);
   readonly selectedEntry = signal<DutyLogRow | null>(null);
   readonly saving = signal(false);
-  readonly slots = Array.from({ length: 24 }, (_, i) => String(i + 1).padStart(2, '0'));
+  readonly baggagePage = signal<0 | 1>(0);
+  readonly slots = Array.from({ length: 100 }, (_, i) => String(i + 1).padStart(2, '0'));
+  readonly visibleSlots = computed(() =>
+    this.slots.slice(this.baggagePage() * 50, this.baggagePage() * 50 + 50),
+  );
 
   formKind: 'Visitor' | 'Baggage' | 'BookThesis' = 'Visitor';
   materialType: 'Book' | 'Thesis' = 'Book';

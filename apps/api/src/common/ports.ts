@@ -48,6 +48,37 @@ export interface PushNotificationPort {
 @Injectable()
 export class InMemoryStorageAdapter implements StoragePort {
   private readonly objects = new Map<string, { meta: AttachmentMetaDto; buffer: Buffer }>();
+  private tableEnsured = false;
+
+  constructor(@Optional() @Inject(DualSupabaseService) private readonly dualDb?: DualSupabaseService) {}
+
+  private persistObjectToDb(meta: AttachmentMetaDto, contentBase64: string): void {
+    if (process.env['NODE_ENV'] === 'test' || !this.dualDb?.isConfigured()) return;
+    const sqlEnsure = !this.tableEnsured
+      ? this.dualDb.writeWithMirror(
+          `CREATE TABLE IF NOT EXISTS public.attachments (
+             id TEXT PRIMARY KEY,
+             file_name TEXT NOT NULL,
+             mime_type TEXT NOT NULL,
+             size_bytes INTEGER NOT NULL,
+             content_base64 TEXT NOT NULL,
+             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+           )`,
+          [],
+        )
+      : Promise.resolve();
+    this.tableEnsured = true;
+    void sqlEnsure
+      .then(() =>
+        this.dualDb?.writeWithMirror(
+          `INSERT INTO public.attachments (id, file_name, mime_type, size_bytes, content_base64)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (id) DO NOTHING`,
+          [meta.id, meta.fileName, meta.mimeType, meta.sizeBytes, contentBase64],
+        ),
+      )
+      .catch(() => undefined);
+  }
 
   putObject(input: {
     fileName: string;
@@ -84,6 +115,7 @@ export class InMemoryStorageAdapter implements StoragePort {
       sizeBytes: buffer.byteLength,
     };
     this.objects.set(meta.id, { meta, buffer });
+    this.persistObjectToDb(meta, base64Clean);
     return meta;
   }
 
@@ -105,6 +137,34 @@ export class InMemoryStorageAdapter implements StoragePort {
 
   getObject(id: string): { meta: AttachmentMetaDto; buffer: Buffer } | undefined {
     return this.objects.get(id);
+  }
+
+  async getObjectAsync(id: string): Promise<{ meta: AttachmentMetaDto; buffer: Buffer } | undefined> {
+    const cached = this.objects.get(id);
+    if (cached) return cached;
+    if (process.env['NODE_ENV'] === 'test' || !this.dualDb?.isConfigured()) {
+      return undefined;
+    }
+    try {
+      const res = await this.dualDb.query<Record<string, unknown>>(
+        `SELECT id, file_name, mime_type, size_bytes, content_base64 FROM public.attachments WHERE id = $1 LIMIT 1`,
+        [id],
+      );
+      const row = res.rows[0];
+      if (!row) return undefined;
+      const meta: AttachmentMetaDto = {
+        id: String(row['id']),
+        fileName: String(row['file_name']),
+        mimeType: String(row['mime_type']),
+        sizeBytes: Number(row['size_bytes']),
+      };
+      const buffer = Buffer.from(String(row['content_base64']), 'base64');
+      const record = { meta, buffer };
+      this.objects.set(meta.id, record);
+      return record;
+    } catch {
+      return undefined;
+    }
   }
 
   createSignedUrl(id: string): string | null {

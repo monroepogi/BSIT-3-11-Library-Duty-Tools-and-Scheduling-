@@ -61,7 +61,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
             </div>
             <div class="vits-row">
               <span class="vits-chip" [class.ok]="db.activeDb === 'primary'" [class.warn]="db.activeDb === 'backup'">
-                Connected: {{ db.activeDb === 'primary' ? 'Primary (ap-south-1)' : 'Backup (eu-west-2)' }}
+                Connected: {{ db.activeDb === 'primary' ? 'Primary (eu-west-2)' : 'Backup (ap-south-1)' }}
               </span>
               <button type="button" class="admin-btn secondary sm" (click)="refreshDbHealth()" [disabled]="dbBusy()">
                 Refresh DB Status

@@ -269,11 +269,11 @@ export class RequestNewPage {
         leaveType: this.leaveType,
         reason: this.reason.trim(),
         attachments,
-        status: 'approved',
-        endorsedBy: 'Self-Service Schedule Release',
-        endorsedAt: now,
-        decidedBy: 'Self-Service Schedule Release',
-        decidedAt: now,
+        status: 'pending_endorsement',
+        endorsedBy: null,
+        endorsedAt: null,
+        decidedBy: null,
+        decidedAt: null,
         decisionRemarks: null,
         createdAt: now,
         events: [],
@@ -284,7 +284,7 @@ export class RequestNewPage {
         entityType: 'request',
         entityId: id,
         type: 'leave_request.submit',
-        label: `Release shift (${s.shiftDate})`,
+        label: `Leave request (${s.shiftDate})`,
         payload: {
           shiftId: s.id,
           leaveType: this.leaveType,
@@ -302,7 +302,7 @@ export class RequestNewPage {
     }
     await this.auth.notify(
       this.kind === 'Leave'
-        ? 'Duty day released — pick another open date on Home'
+        ? 'Leave request submitted — awaiting OIC endorsement and Admin approval'
         : 'Swap request sent — waiting for partner student agreement',
     );
     await this.nav.navigateBack('/student/requests');

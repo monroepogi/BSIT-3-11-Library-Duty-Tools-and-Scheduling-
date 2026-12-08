@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -52,6 +53,14 @@ export class RequestsService {
       mimeType: dto.mimeType,
       contentBase64: dto.contentBase64,
     });
+  }
+
+  async getAttachment(id: string): Promise<{ meta: AttachmentMetaDto; buffer: Buffer }> {
+    const found = await this.storage.getObjectAsync(id);
+    if (!found) {
+      throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Attachment not found.');
+    }
+    return found;
   }
 
   registerPushToken(userId: string, token: string): { registered: boolean } {
@@ -210,30 +219,7 @@ export class RequestsService {
     }
 
     const now = new Date().toISOString();
-    // Self-service leave immediately releases the student's scheduled duty day so they can pick another open date.
-    shift.status = 'cancelled';
-    shift.version += 1;
-    this.store.persistence.persistShift(shift);
-    this.store.recordChange(
-      'shifts',
-      shift.id,
-      'upsert',
-      shift as unknown as Record<string, unknown>,
-      shift.version,
-      [shift.userId],
-      [shift.sectionId],
-    );
-
-    const matchingApp = this.store.shiftApplications.find(
-      (a) =>
-        a.status === 'approved' &&
-        (a.shiftId === shift.id || (a.studentUserId === actor.id && a.shiftDate === shift.shiftDate)),
-    );
-    if (matchingApp) {
-      matchingApp.status = 'cancelled';
-      this.store.persistence.persistShiftApplication(matchingApp);
-    }
-
+    const initialStatus: RequestStatus = 'pending_endorsement';
     const created: LeaveRequestDto = {
       id: dto.id ?? `lve-${randomUUID().slice(0, 8)}`,
       kind: 'leave',
@@ -247,12 +233,12 @@ export class RequestsService {
       leaveType: dto.leaveType ?? 'academic',
       reason: dto.reason.trim(),
       attachments: Array.isArray(dto.attachments) ? dto.attachments : [],
-      status: 'approved',
-      endorsedBy: 'Self-Service Schedule Release',
-      endorsedAt: now,
-      decidedBy: 'Self-Service Schedule Release',
-      decidedAt: now,
-      decisionRemarks: 'Duty day freed so you can select another open date.',
+      status: initialStatus,
+      endorsedBy: null,
+      endorsedAt: null,
+      decidedBy: null,
+      decidedAt: null,
+      decisionRemarks: null,
       createdAt: now,
       events: [
         {
@@ -260,8 +246,8 @@ export class RequestsService {
           actorName: actor.fullName,
           actorRole: actor.role,
           fromStatus: null,
-          toStatus: 'approved',
-          remarks: 'Duty day released — select another open date from Home.',
+          toStatus: initialStatus,
+          remarks: 'Submitted for OIC endorsement and Admin approval.',
           createdAt: now,
         },
       ],
@@ -269,14 +255,20 @@ export class RequestsService {
     };
 
     this.store.leaveRequests.unshift(created);
-    this.store.appendAudit(actor, 'request.leave_released', 'leave_request', created.id, created.reason);
+    this.store.appendAudit(actor, 'request.leave_submitted', 'leave_request', created.id, created.reason);
     this.recordRequestChange('leave_requests', created);
 
     void this.push.notifyUser(
       actor.id,
-      'Duty Day Freed — Pick Another Day',
-      `Your ${shift.shiftDate} shift has been released. You can request another available duty date from Home.`,
+      'Leave Request Submitted',
+      `Your leave request for ${shift.shiftDate} was submitted and awaits OIC endorsement and Admin approval.`,
       { requestId: created.id, kind: 'leave', shiftDate: shift.shiftDate },
+    );
+    this.notifySectionOics(
+      shift.sectionId,
+      'New Leave Request',
+      `${actor.fullName} submitted a ${created.leaveType} leave request for ${shift.shiftDate}.`,
+      { requestId: created.id, kind: 'leave' },
     );
 
     return created;
@@ -528,6 +520,32 @@ export class RequestsService {
           [reqShift.sectionId],
         );
       }
+    } else if (dto.decision === 'approved' && target.kind === 'leave') {
+      const leaveShift = this.store.shifts.find((s) => s.id === target.shiftId);
+      if (leaveShift && leaveShift.status !== 'cancelled') {
+        leaveShift.status = 'cancelled';
+        leaveShift.version += 1;
+        this.store.persistence.persistShift(leaveShift);
+        this.store.recordChange(
+          'shifts',
+          leaveShift.id,
+          'upsert',
+          leaveShift as unknown as Record<string, unknown>,
+          leaveShift.version,
+          [leaveShift.userId],
+          [leaveShift.sectionId],
+        );
+      }
+      const matchingApp = this.store.shiftApplications.find(
+        (a) =>
+          (a.status === 'approved' || a.status === 'pending') &&
+          (a.shiftId === target.shiftId ||
+            (leaveShift && a.studentUserId === target.requesterUserId && a.shiftDate === leaveShift.shiftDate)),
+      );
+      if (matchingApp) {
+        matchingApp.status = 'cancelled';
+        this.store.persistence.persistShiftApplication(matchingApp);
+      }
     }
 
     this.store.appendAudit(
@@ -674,6 +692,23 @@ export class RequestsController {
   @Roles('student', 'oic', 'admin')
   uploadAttachment(@Body() body: UploadAttachmentRequestDto): AttachmentMetaDto {
     return this.requests.uploadAttachment(body);
+  }
+
+  @Get('attachments/:id/download')
+  @Roles('student', 'oic', 'admin')
+  async downloadAttachment(
+    @Param('id') id: string,
+    @Res()
+    res: {
+      setHeader(name: string, value: string): unknown;
+      send(body: Buffer): unknown;
+    },
+  ): Promise<void> {
+    const { meta, buffer } = await this.requests.getAttachment(id);
+    const safeFileName = meta.fileName.replace(/["\r\n]/g, '_');
+    res.setHeader('Content-Type', meta.mimeType);
+    res.setHeader('Content-Disposition', `inline; filename="${safeFileName}"`);
+    res.send(buffer);
   }
 
   @Post('devices/push-token')

@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject } from '@angular/core';
 import {
   IonBackButton,
@@ -12,8 +13,8 @@ import {
   NavController,
 } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
-import { ApiClient } from '@vits/shared-network';
-import type { LeaveRequestDto, RequestStatus, SwapRequestDto } from '@vits/shared-types';
+import { ApiClient, ENVIRONMENT_CONFIG } from '@vits/shared-network';
+import type { AttachmentMetaDto, LeaveRequestDto, RequestStatus, SwapRequestDto } from '@vits/shared-types';
 import { AuthService } from '../../../core/auth.service';
 import { OutboxRepository, RequestsRepository } from '../../../core/db/repositories';
 import { SyncService } from '../../../core/sync/sync.service';
@@ -52,6 +53,8 @@ type DisplayRequest = {
 export class RequestsPage {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiClient, { optional: true });
+  private readonly http = inject(HttpClient, { optional: true });
+  private readonly env = inject(ENVIRONMENT_CONFIG, { optional: true });
   private readonly requestsRepo = inject(RequestsRepository);
   private readonly outbox = inject(OutboxRepository);
   private readonly sync = inject(SyncService);
@@ -194,6 +197,24 @@ export class RequestsPage {
 
   newRequest(): void {
     void this.nav.navigateForward('/request-new');
+  }
+
+  leaveAttachments(r: DisplayRequest): AttachmentMetaDto[] {
+    return r.kind === 'leave' ? ((r.raw as LeaveRequestDto).attachments ?? []) : [];
+  }
+
+  async openAttachment(att: AttachmentMetaDto): Promise<void> {
+    if (!this.http || !this.env) return;
+    try {
+      const base = this.env.apiBaseUrl.replace(/\/+$/, '');
+      const blob = await firstValueFrom(
+        this.http.get(`${base}/v1/attachments/${att.id}/download`, { responseType: 'blob' }),
+      );
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      await this.auth.notify('Attachment file could not be loaded.');
+    }
   }
 
   async handleRefresh(event: Event): Promise<void> {

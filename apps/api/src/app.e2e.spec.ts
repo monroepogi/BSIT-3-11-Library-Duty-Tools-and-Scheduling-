@@ -450,7 +450,14 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       })
       .expect(400);
 
-    // 3. Valid self-service leave request immediately frees the shift day
+    // Verify uploaded attachment is downloadable via GET /v1/attachments/:id/download
+    const dlRes = await request(app.getHttpServer())
+      .get(`/v1/attachments/${attRes.body.id}/download`)
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    expect(Buffer.from(dlRes.body).toString()).toContain('%PDF-1.4 sample');
+
+    // 3. Leave request requires OIC endorsement & Admin approval before releasing shift
     const leaveRes = await request(app.getHttpServer())
       .post('/v1/leave-requests')
       .set('Authorization', `Bearer ${stuAuth.accessToken}`)
@@ -463,7 +470,21 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       })
       .expect(201);
     const leaveId = leaveRes.body.id as string;
-    expect(leaveRes.body.status).toBe('approved');
+    expect(leaveRes.body.status).toBe('pending_endorsement');
+    expect(store.shifts.find((s) => s.id === 'shf-today-maria')?.status).not.toBe('cancelled');
+
+    await request(app.getHttpServer())
+      .patch(`/v1/requests/${leaveId}/endorse`)
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .send({ requestKind: 'leave', action: 'endorse', remarks: 'Medical cert verified' })
+      .expect(200);
+
+    const leaveAdminRes = await request(app.getHttpServer())
+      .patch(`/v1/requests/${leaveId}/decision`)
+      .set('Authorization', `Bearer ${adminAuth.accessToken}`)
+      .send({ requestKind: 'leave', decision: 'approved', remarks: 'Leave approved' })
+      .expect(200);
+    expect(leaveAdminRes.body.status).toBe('approved');
     const releasedShift = store.shifts.find((s) => s.id === 'shf-today-maria');
     expect(releasedShift?.status).toBe('cancelled');
 

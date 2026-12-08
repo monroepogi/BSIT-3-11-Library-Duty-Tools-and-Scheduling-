@@ -34,10 +34,21 @@
 
     @if (filter() === 'Baggage') {
       <section class="vits-card slot-panel">
-        <h2>Baggage slots</h2>
+        <div class="vits-row">
+          <h2>Baggage slots (100)</h2>
+          <span class="vits-muted">{{ baggagePage() === 0 ? '01–50' : '51–100' }}</span>
+        </div>
         <p class="vits-muted">Tap an open slot to assign it, or an occupied slot to find its record.</p>
+        <div class="vits-row">
+          <ion-button size="small" [fill]="baggagePage() === 0 ? 'solid' : 'outline'" (click)="baggagePage.set(0)">
+            Lockers 01–50
+          </ion-button>
+          <ion-button size="small" [fill]="baggagePage() === 1 ? 'solid' : 'outline'" (click)="baggagePage.set(1)">
+            Lockers 51–100
+          </ion-button>
+        </div>
         <div class="slot-grid">
-          @for (slot of slots; track slot) {
+          @for (slot of visibleSlots(); track slot) {
             <button type="button" [class.occupied]="slotOccupied(slot)" (click)="chooseSlot(slot)">
               <strong>{{ slot }}</strong>
               <small>{{ slotOccupied(slot) ? 'Held' : 'Open' }}</small>

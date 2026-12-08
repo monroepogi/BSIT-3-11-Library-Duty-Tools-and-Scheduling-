@@ -17,6 +17,7 @@ import {
   getLibraryDateString,
   type AvailableShiftDateDto,
   type CreateAvailableShiftDateDto,
+  type CreateShiftApplicationDto,
   type DecideShiftApplicationDto,
   type ShiftApplicationDto,
   type ShiftDto,
@@ -235,6 +236,66 @@ export class RosterPage implements OnInit {
       await Promise.all([this.loadAvailableDates(), this.sync.syncNow(true).catch(() => undefined)]);
     } catch (err) {
       this.errorMsg.set(err instanceof Error ? err.message : 'Unable to process application.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  isMoreThanTwoDaysAway(shiftDate: string): boolean {
+    const todayMs = new Date(`${this.todayIso}T00:00:00Z`).getTime();
+    const shiftMs = new Date(`${shiftDate}T00:00:00Z`).getTime();
+    return Math.floor((shiftMs - todayMs) / 86_400_000) > 2;
+  }
+
+  isCancelLocked(shiftDate: string): boolean {
+    const todayMs = new Date(`${this.todayIso}T00:00:00Z`).getTime();
+    const shiftMs = new Date(`${shiftDate}T00:00:00Z`).getTime();
+    return Math.floor((shiftMs - todayMs) / 86_400_000) < 2;
+  }
+
+  async requestShift(dateItem: AvailableShiftDateDto): Promise<void> {
+    if (this.busy() || this.auth.isOffline()) return;
+    this.busy.set(true);
+    this.errorMsg.set(null);
+    this.feedback.set(null);
+    try {
+      const res = await firstValueFrom(
+        this.api.post<CreateShiftApplicationDto, { application: ShiftApplicationDto }>(
+          '/shift-applications',
+          { availableDateId: dateItem.id },
+          { endpointGroup: 'roster' },
+        ),
+      );
+      this.feedback.set(
+        res.application.status === 'pending'
+          ? `Request submitted for ${dateItem.shiftDate}. Waiting for OIC approval.`
+          : `Schedule confirmed for ${dateItem.shiftDate} (${this.formatHHmm(dateItem.startTime)}–${this.formatHHmm(dateItem.endTime)}).`,
+      );
+      await Promise.all([this.loadAvailableDates(), this.sync.syncNow(true).catch(() => undefined)]);
+    } catch (err) {
+      this.errorMsg.set(err instanceof Error ? err.message : 'Unable to book this duty date.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async cancelApplication(appId: string): Promise<void> {
+    if (this.busy() || this.auth.isOffline()) return;
+    this.busy.set(true);
+    this.errorMsg.set(null);
+    this.feedback.set(null);
+    try {
+      await firstValueFrom(
+        this.api.post<Record<string, never>, { application: ShiftApplicationDto }>(
+          `/shift-applications/${appId}/cancel`,
+          {},
+          { endpointGroup: 'roster' },
+        ),
+      );
+      this.feedback.set('Duty schedule cancelled. Slot reopened.');
+      await Promise.all([this.loadAvailableDates(), this.sync.syncNow(true).catch(() => undefined)]);
+    } catch (err) {
+      this.errorMsg.set(err instanceof Error ? err.message : 'Unable to cancel duty.');
     } finally {
       this.busy.set(false);
     }

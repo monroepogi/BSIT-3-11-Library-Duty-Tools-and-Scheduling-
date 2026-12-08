@@ -4,7 +4,7 @@ export const environment: EnvironmentConfig = {
   production: true,
   clientId: 'mobile',
   apiBaseUrl: 'https://bsit-3-11-library-duty-tools-and-sc.vercel.app',
-  requestTimeoutMs: 8000,
+  requestTimeoutMs: 25_000,
   libraryTimezone: 'Asia/Manila',
   useMockApi: false,
   mockEndpoints: {

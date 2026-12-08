@@ -106,6 +106,36 @@
               </ion-button>
             }
           </div>
+        } @else if (auth.role() === 'STUDENT') {
+          <div class="vits-stack" style="align-items: flex-end;">
+            @if (selectedDayAvail(); as avail) {
+              @if (avail.myApplicationStatus === 'pending') {
+                <span class="vits-chip warn">Pending OIC approval</span>
+                @if (avail.myApplicationId && !isCancelLocked(avail.shiftDate)) {
+                  <ion-button size="small" fill="outline" [disabled]="busy() || auth.isOffline()" (click)="cancelApplication(avail.myApplicationId)">
+                    Cancel Request
+                  </ion-button>
+                }
+              } @else if (avail.myApplicationStatus === 'approved') {
+                <span class="vits-chip ok">Schedule confirmed</span>
+                @if (avail.myApplicationId && !isCancelLocked(avail.shiftDate)) {
+                  <ion-button size="small" fill="outline" [disabled]="busy() || auth.isOffline()" (click)="cancelApplication(avail.myApplicationId)">
+                    Cancel Duty
+                  </ion-button>
+                } @else if (isCancelLocked(avail.shiftDate)) {
+                  <span class="vits-chip warn">Locked (&lt;2d)</span>
+                }
+              } @else if (avail.status === 'open' && avail.slotsTaken < avail.slotsTotal) {
+                <ion-button size="small" [disabled]="busy() || auth.isOffline()" (click)="requestShift(avail)">
+                  {{ isMoreThanTwoDaysAway(avail.shiftDate) ? 'Request Schedule (OIC Approval)' : 'Confirm Schedule' }}
+                </ion-button>
+              } @else {
+                <span class="vits-chip bad">Batch closed / full</span>
+              }
+            } @else {
+              <span class="vits-muted">No open batch</span>
+            }
+          </div>
         }
       </div>
     </div>

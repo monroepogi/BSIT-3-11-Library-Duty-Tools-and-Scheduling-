@@ -672,7 +672,9 @@ html, body, app-root {
 .vits-card a { color: #0F299F; }
 .admin-btn.success, .admin-btn.danger { color: #ffffff; }
 .vits-banner.duty { background: #0F299F; color: #ffffff; }
-.vits-banner.duty :is(strong, span, .vits-muted) { color: #ffffff; opacity: 0.92; }
+.vits-banner.duty :is(strong, .vits-muted, span:not(.vits-chip)) { color: #ffffff; opacity: 0.92; }
+.vits-banner.duty .vits-chip.ok { background: #d9f6e8; color: #0f5132; opacity: 1; }
+.vits-banner.duty .vits-chip.warn { background: #fff0d7; color: #895000; opacity: 1; }
 .vits-banner.offline { background: #fff0d7; color: #895000; }
 .vits-banner.bad { background: #ffe3e9; color: #9b2547; }
 .vits-chip.ok { background: #d9f6e8; color: #126044; }
@@ -796,9 +798,11 @@ html[data-vits-admin-theme='dark'] .vits-banner.duty {
   background: #1d2c6b;
   color: #ffffff;
 }
-html[data-vits-admin-theme='dark'] .vits-banner.duty :is(strong, span, .vits-muted) {
+html[data-vits-admin-theme='dark'] .vits-banner.duty :is(strong, .vits-muted, span:not(.vits-chip)) {
   color: #ffffff;
 }
+html[data-vits-admin-theme='dark'] .vits-banner.duty .vits-chip.ok { background: #123d35; color: #8cf0c3; opacity: 1; }
+html[data-vits-admin-theme='dark'] .vits-banner.duty .vits-chip.warn { background: #49341d; color: #ffd49b; opacity: 1; }
 html[data-vits-admin-theme='dark'] .vits-banner.offline { background: #49341d; color: #ffd49b; }
 html[data-vits-admin-theme='dark'] .vits-banner.bad { background: #482735; color: #ffb4c4; }
 html[data-vits-admin-theme='dark'] .vits-chip.ok { background: #123d35; color: #8cf0c3; }

@@ -110,6 +110,13 @@ export function loadApiConfig(): ApiConfig {
   const dwTarget: ActiveDatabaseTarget = rawDwTarget === 'primary' ? 'primary' : 'backup';
   const etlReloadDays = Math.max(1, Number(process.env['ETL_RELOAD_DAYS'] ?? 14) || 14);
 
+  const rawPrimary = (process.env['DATABASE_URL_PRIMARY'] ?? '').trim();
+  const rawBackup = (process.env['DATABASE_URL_BACKUP'] ?? '').trim();
+  const shouldSwapFasterBackup =
+    rawPrimary.includes('ap-south-1') && rawBackup.includes('eu-west-2');
+  const databaseUrlPrimary = shouldSwapFasterBackup ? rawBackup : rawPrimary;
+  const databaseUrlBackup = shouldSwapFasterBackup ? rawPrimary : rawBackup;
+
   return {
     nodeEnv,
     port: Number(process.env['PORT'] ?? 3000) || 3000,
@@ -122,8 +129,8 @@ export function loadApiConfig(): ApiConfig {
     trustKid: process.env['TRUST_KEY_KID'] ?? 'vits-ed25519-dev-1',
     trustPrivateKeyB64,
     trustPublicKeyB64,
-    databaseUrlPrimary: (process.env['DATABASE_URL_PRIMARY'] ?? '').trim(),
-    databaseUrlBackup: (process.env['DATABASE_URL_BACKUP'] ?? '').trim(),
+    databaseUrlPrimary,
+    databaseUrlBackup,
     activeDb,
     dbAutoFailover: process.env['DB_AUTO_FAILOVER'] === 'true',
     dwTarget,

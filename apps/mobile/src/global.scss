@@ -173,9 +173,11 @@ app-scan .vits-frame { width: min(65%, 220px); aspect-ratio: 1; border: 3px soli
 .capacity-meter { height: 10px; background: rgba(139,150,179,0.25); border-radius: 20px; overflow: hidden; margin: 8px 0; }
 .capacity-meter i { display: block; height: 100%; background: #526dff; border-radius: 20px; transition: width .4s ease; }
 .workspace-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.workspace-metrics button, .slot-grid button { border-radius: 16px; padding: 14px 4px; display: grid; gap: 5px; justify-items: center; transition: transform .15s, background .2s; }
-.workspace-metrics strong { font-size: 26px; }
-.slot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.workspace-metrics button { border-radius: 16px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; text-align: left; gap: 4px; transition: transform .15s, background .2s; }
+.workspace-metrics strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.workspace-metrics small { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+.slot-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.slot-grid button { border-radius: 14px; padding: 10px 4px; display: grid; gap: 3px; justify-items: center; text-align: center; transition: transform .15s, background .2s; }
 .alert-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .interaction-reveal { animation: vitsFade .25s ease; }
 @keyframes vitsFade { from { opacity: 0; } to { opacity: 1; } }

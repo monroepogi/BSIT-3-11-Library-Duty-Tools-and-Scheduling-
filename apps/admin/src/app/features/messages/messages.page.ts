@@ -39,6 +39,22 @@ interface MessageRow {
 
     <div class="admin-grid-2">
       <div class="vits-card vits-stack">
+        @if (recentConversations().length > 0) {
+          <h2 class="vits-heading">Recent Messages</h2>
+          <div class="vits-stack">
+            @for (conv of recentConversations(); track conv.partnerId) {
+              <button
+                type="button"
+                class="admin-btn sm"
+                [class.secondary]="selectedId() !== conv.partnerId"
+                (click)="selectedId.set(conv.partnerId)"
+              >
+                {{ conv.partnerName }} ({{ conv.partnerRole.toUpperCase() }}) — {{ conv.preview }}
+              </button>
+            }
+          </div>
+        }
+
         <h2 class="vits-heading">Recipients (OIC &amp; Students)</h2>
         <input
           class="admin-input"
@@ -143,6 +159,29 @@ export class AdminMessagesPage implements OnInit {
   readonly selectedContact = computed(
     () => this.contacts().find((c) => c.id === this.selectedId()) ?? null,
   );
+
+  readonly recentConversations = computed(() => {
+    const myId = this.auth.currentUser()?.id;
+    if (!myId) return [];
+    const byPartner = new Map<
+      string,
+      { partnerId: string; partnerName: string; partnerRole: string; preview: string }
+    >();
+    const ordered = [...this.messages()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    for (const m of ordered) {
+      const partnerId: string = m.from === myId ? m.to : m.from;
+      if (!partnerId || partnerId === myId || byPartner.has(partnerId)) continue;
+      const contact = this.contacts().find((c) => c.id === partnerId);
+      const preview = m.text.length > 42 ? `${m.text.slice(0, 42)}…` : m.text;
+      byPartner.set(partnerId, {
+        partnerId,
+        partnerName: contact?.name ?? partnerId,
+        partnerRole: contact?.role ?? 'user',
+        preview,
+      });
+    }
+    return Array.from(byPartner.values());
+  });
 
   readonly thread = computed(() => {
     const id = this.selectedId();

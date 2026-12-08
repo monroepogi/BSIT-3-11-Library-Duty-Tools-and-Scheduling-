@@ -66,8 +66,25 @@ interface Message {
       </ion-header>
 
       <div class="vits-page vits-stack">
+        @if (recentConversations.length > 0) {
+          <div class="vits-card vits-stack">
+            <strong class="vits-msg-label">Recent Messages</strong>
+            <div class="vits-stack">
+              @for (conv of recentConversations; track conv.partnerId) {
+                <ion-button
+                  expand="block"
+                  [fill]="selected === conv.partnerId ? 'solid' : 'outline'"
+                  (click)="selected = conv.partnerId"
+                >
+                  {{ conv.partnerName }} · {{ conv.partnerRole.toUpperCase() }} — {{ conv.preview }}
+                </ion-button>
+              }
+            </div>
+          </div>
+        }
+
         <div class="vits-card vits-stack">
-          <label class="vits-msg-label" for="vits-msg-search">Search Recipient</label>
+          <label class="vits-msg-label" for="vits-msg-search">Find Recipient</label>
           <input
             id="vits-msg-search"
             type="search"
@@ -194,6 +211,36 @@ export class MessagesPage implements OnDestroy {
   error = '';
   busy = false;
   private timer?: ReturnType<typeof setInterval>;
+
+  get recentConversations(): Array<{
+    partnerId: string;
+    partnerName: string;
+    partnerRole: string;
+    preview: string;
+    createdAt: string;
+  }> {
+    const myId = this.auth.currentUser()?.id;
+    if (!myId) return [];
+    const byPartner = new Map<
+      string,
+      { partnerId: string; partnerName: string; partnerRole: string; preview: string; createdAt: string }
+    >();
+    const ordered = [...this.messages].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    for (const m of ordered) {
+      const partnerId: string = m.from === myId ? m.to : m.from;
+      if (!partnerId || partnerId === myId || byPartner.has(partnerId)) continue;
+      const contact = this.contacts.find((c) => c.id === partnerId);
+      const preview = m.text.length > 42 ? `${m.text.slice(0, 42)}…` : m.text;
+      byPartner.set(partnerId, {
+        partnerId,
+        partnerName: contact?.name ?? partnerId,
+        partnerRole: contact?.role ?? 'user',
+        preview,
+        createdAt: m.createdAt,
+      });
+    }
+    return Array.from(byPartner.values());
+  }
 
   get visibleContacts(): Contact[] {
     const q = this.recipientSearch.trim().toLowerCase();

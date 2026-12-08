@@ -4,9 +4,9 @@
   </ion-refresher>
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
-      @if (auth.role() === 'OIC') {
-        <ion-buttons slot="start"><ion-back-button defaultHref="/oic/home"></ion-back-button></ion-buttons>
-      }
+      <ion-buttons slot="start">
+        <ion-back-button [defaultHref]="auth.role() === 'OIC' ? '/oic/home' : '/student/home'"></ion-back-button>
+      </ion-buttons>
       <ion-title>{{ auth.role() === 'OIC' ? 'Endorsement Inbox' : 'Shift / Leave' }}</ion-title>
     </ion-toolbar>
   </ion-header>
@@ -34,6 +34,15 @@
         </div>
         <div class="vits-muted">{{ r.shiftLabel }} • {{ r.targetOrLeaveInfo }}</div>
         <div class="vits-muted">"{{ r.reason }}" | {{ r.createdAt }}</div>
+        @if (leaveAttachments(r).length > 0) {
+          <div class="vits-row">
+            @for (att of leaveAttachments(r); track att.id) {
+              <ion-button size="small" fill="outline" (click)="openAttachment(att)">
+                View {{ att.fileName }}
+              </ion-button>
+            }
+          </div>
+        }
         @if (auth.role() === 'OIC') {
           <div class="vits-muted">From: {{ r.requesterName }}</div>
         }
