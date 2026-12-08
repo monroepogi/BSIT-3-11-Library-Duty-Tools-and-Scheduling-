@@ -782,6 +782,7 @@ export class InMemoryApiStore {
   }
 
   findUserByEmail(email: string): StoredUserRecord | undefined {
+    if (typeof email !== 'string' || !email.trim()) return undefined;
     const clean = email.trim().toLowerCase();
     return this.users.find((u) => u.profile.email.toLowerCase() === clean);
   }

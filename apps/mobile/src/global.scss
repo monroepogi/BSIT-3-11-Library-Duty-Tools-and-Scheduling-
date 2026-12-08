@@ -51,9 +51,6 @@ ion-tab-bar { border: 1px solid var(--vits-border); }
 .student-upcoming h2 { font-size:22px; margin:14px 0 4px; }
 .student-note { display:grid; gap:6px; font-size:14px; margin:12px 0; }
 .student-note textarea { width:100%; min-height:76px; border:1px solid #dce0e8; border-radius:12px; padding:10px; font:inherit; color:#000; background:white; }
-.student-tabs ion-tab-button.vits-tab-center { background:#0F299F; --color:#fff; --color-selected:#fff; color:white; }
-.student-tabs ion-tab-bar { background:white; --background:white; border-radius:24px; margin:0 12px 8px; box-shadow:0 4px 20px #00000012; }
-.student-tabs ion-tab-button { --color:#666; --color-selected:#0F299F; }
 /* Student workspace: distinct navigation, focused task screens and responsive layout. */
 .student-workspace {display:grid;gap:18px;max-width:620px;margin:auto;padding: max(12px,env(safe-area-inset-top)) 0 24px;color:#000;font-family:Outfit,system-ui,sans-serif}
 .student-workspace h1,.student-workspace h2,.student-workspace h3,.student-workspace p{margin:0}.student-workspace h1{font-size:32px;letter-spacing:-1.2px}.student-workspace h2{font-size:21px}.student-workspace h3{font-size:17px}.student-workspace p,.sw-muted{font-size:14px;color:#626572}.student-workspace button{font:inherit;cursor:pointer}.student-workspace button:disabled{opacity:.45;cursor:not-allowed}.sw-top,.sw-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.sw-top small{font-size:11px;letter-spacing:2px;color:#0F299F;font-weight:700}.sw-round{position:relative;border:0;background:white;border-radius:50%;width:48px;height:48px;font-size:24px!important;color:#0F299F}.sw-round b{position:absolute;top:0;right:0;background:#F97316;color:#000;border-radius:20px;font-size:11px;padding:3px 6px}.sw-switch{display:flex;gap:5px;background:#e9eaf0;border-radius:100px;padding:5px;overflow:auto}.sw-switch button{flex:1;border:0;background:transparent;border-radius:100px;padding:11px 9px;font-size:13px;white-space:nowrap;color:#555}.sw-switch button.active{background:#fff;color:#0F299F;font-weight:700;box-shadow:0 2px 8px #0000000b}.sw-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0F299F;color:white;border-radius:30px;padding:24px;min-height:180px;overflow:hidden}.sw-hero small{font-size:11px;letter-spacing:1.4px;color:#dce3ff}.sw-hero h2{font-size:43px;line-height:1.2}.sw-hero h2 span{font-size:16px;font-weight:400}.sw-hero p{color:#e1e5ff}.sw-hero button{background:transparent;color:white;border:0;padding:12px 0 0;font-size:13px;text-align:left}.sw-ring{flex:none;width:90px;height:90px;border-radius:50%;background:conic-gradient(#F97316 var(--progress),#ffffff30 0);display:grid;place-items:center}.sw-ring strong{width:73px;height:73px;border-radius:50%;background:#0F299F;display:grid;place-items:center;font-size:20px}.sw-title button{border:0;background:transparent;color:#0F299F;font-size:14px;font-weight:600}.sw-ticket,.sw-sheet,.sw-empty{background:#fff;border-radius:24px;padding:18px;display:grid;gap:10px;border:1px solid #e9eaf0}.sw-ticket{grid-template-columns:65px 1fr;align-items:center}.sw-ticket small{color:#0F299F;font-weight:600}.sw-date{display:grid;place-items:center;background:#e9edff;border-radius:18px;padding:12px 4px;color:#0F299F}.sw-date strong{font-size:30px}.sw-ticket .sw-primary,.sw-wide{grid-column:1/-1}.sw-primary,.sw-outline{border:0;border-radius:100px;padding:14px 18px;font-weight:600!important;width:100%;background:#0F299F;color:white}.sw-outline{background:#f0f2ff;color:#0F299F}.sw-empty{text-align:center;justify-items:center;padding:24px}.sw-empty ion-icon{font-size:34px;color:#9333EA}.sw-tools{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sw-tools button{display:grid;gap:6px;text-align:left;border:0;background:#fff;border-radius:24px;padding:18px;color:#000}.sw-tools button:nth-child(1){background:#fff0e5}.sw-tools button:nth-child(2){background:#eee9ff}.sw-tools button:nth-child(3){background:#e8edff}.sw-tools ion-icon{font-size:27px;color:#0F299F}.sw-tools button:nth-child(1) ion-icon{color:#b84d00}.sw-tools button:nth-child(2) ion-icon{color:#9333EA}.sw-tools small{color:#626572}.sw-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}.sw-calendar small{padding:8px 0;color:#626572}.sw-calendar button{border:0;background:#f4f5f7;color:#222;border-radius:13px;min-height:40px;position:relative}.sw-calendar button.available{background:#e6ebff;color:#0F299F;font-weight:700}.sw-calendar button.chosen{background:#0F299F;color:white}.sw-calendar i{position:absolute;bottom:4px;left:calc(50% - 2px);width:4px;height:4px;background:#F97316;border-radius:50%}.sw-times{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sw-times div{display:grid;gap:6px;background:#f4f5f7;border-radius:14px;padding:12px}.sw-alert{text-align:left;width:100%;color:#000}.student-tabs ion-tab-bar{max-width:620px;width:calc(100% - 24px);align-self:center}.student-tabs ion-tab-button{font-family:Outfit,system-ui,sans-serif}.student-home{padding-top:16px!important}
@@ -162,15 +159,16 @@ app-scan .vits-frame { width: min(65%, 220px); aspect-ratio: 1; border: 3px soli
   .calendar-redesign :is(button.vits-cal-day, .sw-calendar button) { min-height: 56px !important; border-radius: 9px !important; }
 }
 
-.vits-sheet-backdrop { position: fixed; inset: 0; background: rgba(8,11,24,0.65); z-index: 1100; display: flex; align-items: flex-end; justify-content: center; backdrop-filter: blur(4px); }
-.vits-bottom-sheet { width: min(100%, 540px); max-height: 84dvh; overflow: auto; box-sizing: border-box; padding: 14px 22px calc(116px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; box-shadow: 0 -12px 60px rgba(0,0,0,0.35); display: flex; flex-direction: column; gap: 12px; }
+.vits-sheet-backdrop { position: fixed; inset: 0; background: rgba(8,11,24,0.65); z-index: 1100; display: flex; align-items: flex-end; justify-content: center; padding: 16px 14px calc(116px + env(safe-area-inset-bottom)); backdrop-filter: blur(4px); }
+.vits-bottom-sheet { width: min(100%, 512px); max-height: calc(100dvh - 140px - env(safe-area-inset-bottom)); overflow: auto; box-sizing: border-box; padding: 16px 20px 20px; border-radius: 26px; box-shadow: 0 18px 50px rgba(0,0,0,0.35); display: flex; flex-direction: column; gap: 12px; }
 .vits-sheet-handle { height: 5px; width: 40px; border-radius: 8px; background: #8992a5; margin: 0 auto 8px; display: block; }
 .interaction-backdrop { position: fixed; inset: 0; background: rgba(8,11,24,0.65); z-index: 1100; animation: vitsFade .18s ease both; backdrop-filter: blur(4px); }
-.interaction-sheet { position: fixed; z-index: 1101; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 540px); max-height: 84dvh; overflow: auto; box-sizing: border-box; padding: 14px 22px calc(116px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; box-shadow: 0 -12px 60px rgba(0,0,0,0.35); animation: vitsSheet .28s cubic-bezier(.2,.8,.2,1) both; overscroll-behavior: contain; }
+.interaction-sheet { position: fixed; z-index: 1101; bottom: calc(116px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(calc(100% - 28px), 512px); max-height: calc(100dvh - 140px - env(safe-area-inset-bottom)); overflow: auto; box-sizing: border-box; padding: 16px 20px 20px; border-radius: 26px; box-shadow: 0 18px 50px rgba(0,0,0,0.35); animation: vitsSheet .24s cubic-bezier(.2,.8,.2,1) both; overscroll-behavior: contain; }
 .interaction-sheet h2 { margin: 0; font-size: 20px; }
 .interaction-sheet .sw-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .interaction-sheet .sw-sheet { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .interaction-sheet :is(.sw-primary, .sw-outline) { border: 0; border-radius: 100px; padding: 14px 18px; font-weight: 600; width: 100%; cursor: pointer; }
+:is(.interaction-sheet, .vits-bottom-sheet) ion-button { --border-radius: 16px; margin: 0; }
 .sheet-handle { height: 5px; width: 40px; border-radius: 8px; background: #8992a5; margin: 0 auto 8px; }
 .capacity-meter { height: 10px; background: rgba(139,150,179,0.25); border-radius: 20px; overflow: hidden; margin: 8px 0; }
 .capacity-meter i { display: block; height: 100%; background: #526dff; border-radius: 20px; transition: width .4s ease; }
@@ -181,7 +179,7 @@ app-scan .vits-frame { width: min(65%, 220px); aspect-ratio: 1; border: 3px soli
 .alert-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .interaction-reveal { animation: vitsFade .25s ease; }
 @keyframes vitsFade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes vitsSheet { from { opacity: 0; transform: translate(-50%, 100%); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes vitsSheet { from { opacity: 0; transform: translate(-50%, 24px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* ================= LIGHT THEME (DEFAULT) ================= */
 html:not([data-vits-theme='dark']) { color-scheme: light; }
@@ -260,8 +258,12 @@ html:not([data-vits-theme='dark']) .workspace-metrics .metric-selected small { c
 html:not([data-vits-theme='dark']) .slot-grid button { background: #e6f7ef; color: #126044; border: 1px solid #bce8d2; }
 html:not([data-vits-theme='dark']) .slot-grid button.occupied { background: #fff0e4; color: #985016; border-color: #f4d3b6; }
 html:not([data-vits-theme='dark']) .interaction-sheet,
-html:not([data-vits-theme='dark']) .vits-bottom-sheet { background: #ffffff; color: #171b2b; }
+html:not([data-vits-theme='dark']) .vits-bottom-sheet { background: #ffffff; color: #171b2b; border: 1px solid #dde3ee; }
+html:not([data-vits-theme='dark']) :is(.interaction-sheet, .vits-bottom-sheet) :is(h2, strong, p) { color: #171b2b; }
+html:not([data-vits-theme='dark']) :is(.interaction-sheet, .vits-bottom-sheet) small { color: #525b70; }
 html:not([data-vits-theme='dark']) .interaction-sheet .sw-title button { border: 0; background: transparent; color: #0F299F; font-weight: 600; }
+html:not([data-vits-theme='dark']) :is(.interaction-sheet, .vits-bottom-sheet) ion-button:not([fill='outline']):not([fill='clear']):not([color]) { --background: #0F299F; --color: #ffffff; }
+html:not([data-vits-theme='dark']) :is(.interaction-sheet, .vits-bottom-sheet) ion-button[fill='clear'] { --color: #0F299F; }
 html:not([data-vits-theme='dark']) .vits-detail-grid div { background: #f3f5fa; color: #171b2b; }
 html:not([data-vits-theme='dark']) .vits-detail-grid small { color: #525b70; }
 html:not([data-vits-theme='dark']) .vits-page :is(ion-input, ion-textarea, ion-select) { --background: #ffffff !important; --color: #171b2b; --border-color: #cbd5e1 !important; --placeholder-color: #64748b; }
@@ -371,8 +373,12 @@ html[data-vits-theme='dark'] .workspace-metrics .metric-selected small { color: 
 html[data-vits-theme='dark'] .slot-grid button { background: #123d35; color: #8cf0c3; border: 1px solid #1e5c4e; }
 html[data-vits-theme='dark'] .slot-grid button.occupied { background: #49341d; color: #ffd49b; border: 1px solid #75532c; }
 html[data-vits-theme='dark'] .interaction-sheet,
-html[data-vits-theme='dark'] .vits-bottom-sheet { background: #191d29; color: #f3f5ff; border-top: 1px solid #2e3548; }
+html[data-vits-theme='dark'] .vits-bottom-sheet { background: #191d29; color: #f3f5ff; border: 1px solid #2e3548; }
+html[data-vits-theme='dark'] :is(.interaction-sheet, .vits-bottom-sheet) :is(h2, strong, p) { color: #f3f5ff; }
+html[data-vits-theme='dark'] :is(.interaction-sheet, .vits-bottom-sheet) small { color: #a8b2cb; }
 html[data-vits-theme='dark'] .interaction-sheet .sw-title button { border: 0; background: transparent; color: #91a7ff; font-weight: 600; }
+html[data-vits-theme='dark'] :is(.interaction-sheet, .vits-bottom-sheet) ion-button:not([fill='outline']):not([fill='clear']):not([color]) { --background: #3852d8; --color: #ffffff; }
+html[data-vits-theme='dark'] :is(.interaction-sheet, .vits-bottom-sheet) ion-button[fill='clear'] { --color: #91a7ff; }
 html[data-vits-theme='dark'] .vits-detail-grid div { background: #232838; color: #f3f5ff; }
 html[data-vits-theme='dark'] .vits-detail-grid small { color: #a8b2cb; }
 html[data-vits-theme='dark'] .vits-page :is(ion-input, ion-textarea, ion-select),
