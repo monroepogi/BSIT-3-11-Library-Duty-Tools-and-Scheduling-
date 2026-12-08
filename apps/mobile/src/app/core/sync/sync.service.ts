@@ -111,11 +111,11 @@ export class SyncService {
     }, delayMs);
   }
 
-  async syncNow(): Promise<void> {
+  async syncNow(force = false): Promise<void> {
     if (!this.connectivity.isOnline()) return;
     if (this.activeSync) {
       await this.activeSync.catch(() => undefined);
-      if (!this.connectivity.isOnline() || this.outbox.pendingCount() === 0) return;
+      if (!this.connectivity.isOnline() || (!force && this.outbox.pendingCount() === 0)) return;
     }
 
     this.activeSync = this.executeCycle().finally(() => {

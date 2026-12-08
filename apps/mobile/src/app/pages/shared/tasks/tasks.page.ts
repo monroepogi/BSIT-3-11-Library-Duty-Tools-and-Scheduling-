@@ -7,6 +7,8 @@ import {
   IonIcon,
   IonInput,
   IonLabel,
+  IonRefresher,
+  IonRefresherContent,
   IonSegment,
   IonSegmentButton,
   IonTitle,
@@ -51,6 +53,8 @@ interface DutyLogRow {
     IonSegmentButton,
     IonLabel,
     IonInput,
+    IonRefresher,
+    IonRefresherContent,
     IonButton,
     IonIcon,
   ],
@@ -157,6 +161,15 @@ export class TasksPage implements OnInit {
 
   ionViewWillEnter(): void {
     void this.sync.syncNow().catch(() => undefined);
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    const refresher = event.target as { complete?: () => Promise<void> } | null;
+    try {
+      await this.sync.syncNow(true).catch(() => undefined);
+    } finally {
+      await refresher?.complete?.();
+    }
   }
 
   slotOccupied(tag: string): boolean {

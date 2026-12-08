@@ -7,6 +7,8 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonRefresher,
+  IonRefresherContent,
   IonTitle,
   IonToolbar,
 } from '@ionic/angular';
@@ -33,6 +35,8 @@ interface Message {
   standalone: true,
   imports: [
     IonContent,
+    IonRefresher,
+    IonRefresherContent,
     IonHeader,
     IonToolbar,
     IonButtons,
@@ -44,6 +48,9 @@ interface Message {
   ],
   template: `
     <ion-content [fullscreen]="true">
+      <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+        <ion-refresher-content pullingText="Pull to refresh" refreshingSpinner="crescent"></ion-refresher-content>
+      </ion-refresher>
       <ion-header class="ion-no-border vits-scroll-header">
         <ion-toolbar>
           <ion-buttons slot="start">
@@ -204,6 +211,14 @@ export class MessagesPage implements OnDestroy {
       this.error = '';
     } catch (e) {
       this.error = e instanceof Error ? e.message : 'Unable to load messages';
+    }
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    try {
+      await this.load();
+    } finally {
+      void (event as { target?: { complete?: () => void } }).target?.complete?.();
     }
   }
 

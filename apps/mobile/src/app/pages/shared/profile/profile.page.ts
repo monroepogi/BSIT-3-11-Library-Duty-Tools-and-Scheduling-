@@ -8,6 +8,8 @@ import {
   IonHeader,
   IonIcon,
   IonInput,
+  IonRefresher,
+  IonRefresherContent,
   IonTitle,
   IonToolbar,
   NavController,
@@ -29,6 +31,8 @@ import { ThemeService } from '../../../core/theme.service';
     IonBackButton,
     IonTitle,
     IonContent,
+    IonRefresher,
+    IonRefresherContent,
     IonIcon,
     IonInput,
     IonButton,
@@ -75,5 +79,13 @@ export class ProfilePage {
 
   async signOut(): Promise<void> {
     await this.auth.logout();
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    try {
+      await this.sync.syncNow(true).catch(() => undefined);
+    } finally {
+      void (event as { target?: { complete?: () => void } }).target?.complete?.();
+    }
   }
 }

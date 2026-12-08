@@ -1,4 +1,7 @@
 <ion-content [fullscreen]="true">
+  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+    <ion-refresher-content pullingText="Pull to refresh" refreshingSpinner="crescent"></ion-refresher-content>
+  </ion-refresher>
   @if (auth.role() !== 'STUDENT') {
     <ion-header class="ion-no-border vits-scroll-header">
       <ion-toolbar>
@@ -205,50 +208,6 @@
               }
             </div>
           </section>
-
-          @if (dateSheet()) {
-            <div
-              class="interaction-backdrop"
-              role="button"
-              tabindex="0"
-              (click)="dateSheet.set(false)"
-              (keyup.enter)="dateSheet.set(false)"
-            ></div>
-            <section class="interaction-sheet" role="dialog" aria-label="Duty date details">
-              <div class="sheet-handle"></div>
-              <div class="sw-title">
-                <h2>Duty details</h2>
-                <button type="button" (click)="dateSheet.set(false)">Close ✕</button>
-              </div>
-              @if (selectedDayAvail(); as sel) {
-                <div class="sw-sheet">
-                  <small>SELECTED DATE</small>
-                  <h2>{{ sel.shiftDate }}</h2>
-                  <p>{{ formatHHmm(sel.startTime) }} – {{ formatHHmm(sel.endTime) }} · {{ sel.slotsTotal - sel.slotsTaken }} slots remaining</p>
-                  <div class="capacity-meter"><i [style.width.%]="sel.slotsTotal ? (100 * sel.slotsTaken) / sel.slotsTotal : 0"></i></div>
-                  <small>{{ sel.slotsTaken }} of {{ sel.slotsTotal }} slots taken</small>
-                  @if (sel.myApplicationStatus === 'approved' || sel.myApplicationStatus === 'pending') {
-                    <p>Schedule confirmed for this date.</p>
-                    @if (sel.myApplicationId && !isCancelLocked(sel.shiftDate)) {
-                      <button type="button" class="sw-outline" [disabled]="scheduleBusy()" (click)="cancelApplication(sel.myApplicationId)">
-                        Cancel Duty
-                      </button>
-                    } @else if (isCancelLocked(sel.shiftDate)) {
-                      <span class="vits-chip warn">Locked (&lt;2d)</span>
-                    }
-                  } @else if (sel.status === 'open' && sel.slotsTaken < sel.slotsTotal) {
-                    <button type="button" class="sw-primary" [disabled]="scheduleBusy() || auth.isOffline()" (click)="requestShift(sel)">
-                      {{ scheduleBusy() ? 'Confirming…' : 'Confirm Schedule' }}
-                    </button>
-                  } @else {
-                    <p>This date is unavailable.</p>
-                  }
-                </div>
-              } @else {
-                <p class="sw-muted">No batch published for {{ selectedCalDate() }}.</p>
-              }
-            </section>
-          }
 
           <div class="sw-title">
             <h2>Confirmed Duties</h2>
@@ -459,63 +418,107 @@
           </div>
         </div>
       }
-
-      @if (selectedStudentDetail(); as detail) {
-        <div
-          class="vits-sheet-backdrop"
-          role="button"
-          tabindex="0"
-          (click)="closeStudentDetail()"
-          (keyup.enter)="closeStudentDetail()"
-        >
-          <div
-            class="vits-bottom-sheet"
-            role="dialog"
-            tabindex="-1"
-            (click)="$event.stopPropagation()"
-            (keyup.enter)="$event.stopPropagation()"
-          >
-            <i class="vits-sheet-handle"></i>
-            <div class="vits-row">
-              <div class="vits-row" style="justify-content: flex-start;">
-                <div class="vits-avatar">{{ initials(detail.userFullName) }}</div>
-                <div>
-                  <strong>{{ detail.userFullName }}</strong>
-                  <div class="vits-muted">{{ detail.shiftDate }} · PLV CEIT Library</div>
-                </div>
-              </div>
-              <span [class]="'vits-chip ' + statusChip(detail.status)">
-                {{ detail.status === 'in_progress' ? 'On duty' : detail.status }}
-              </span>
-            </div>
-            <div class="vits-detail-grid">
-              <div>
-                <small>Time-In</small>
-                <strong>{{ formatTime(detail.attendance.checkInAt) }}</strong>
-              </div>
-              <div>
-                <small>Time-Out</small>
-                <strong>{{ formatTime(detail.attendance.checkOutAt) }}</strong>
-              </div>
-              <div>
-                <small>Window</small>
-                <strong>{{ formatTimeRange(detail) }}</strong>
-              </div>
-              <div>
-                <small>Sync</small>
-                <strong>{{ detail.pendingSync ? 'Pending' : 'Synced' }}</strong>
-              </div>
-            </div>
-            <div class="vits-row">
-              <ion-button fill="outline" size="small" (click)="closeStudentDetail(); go('/shift/' + detail.id)">
-                Shift Detail
-              </ion-button>
-              <ion-button size="small" (click)="closeStudentDetail()">Done</ion-button>
-            </div>
-          </div>
-        </div>
-      }
     }
 
   </div>
 </ion-content>
+
+@if (auth.role() === 'STUDENT' && dateSheet()) {
+  <div
+    class="interaction-backdrop"
+    role="button"
+    tabindex="0"
+    (click)="dateSheet.set(false)"
+    (keyup.enter)="dateSheet.set(false)"
+  ></div>
+  <section class="interaction-sheet" role="dialog" aria-label="Duty date details">
+    <div class="sheet-handle"></div>
+    <div class="sw-title">
+      <h2>Duty details</h2>
+      <button type="button" (click)="dateSheet.set(false)">Close ✕</button>
+    </div>
+    @if (selectedDayAvail(); as sel) {
+      <div class="sw-sheet">
+        <small>SELECTED DATE</small>
+        <h2>{{ sel.shiftDate }}</h2>
+        <p>{{ formatHHmm(sel.startTime) }} – {{ formatHHmm(sel.endTime) }} · {{ sel.slotsTotal - sel.slotsTaken }} slots remaining</p>
+        <div class="capacity-meter"><i [style.width.%]="sel.slotsTotal ? (100 * sel.slotsTaken) / sel.slotsTotal : 0"></i></div>
+        <small>{{ sel.slotsTaken }} of {{ sel.slotsTotal }} slots taken</small>
+        @if (sel.myApplicationStatus === 'approved' || sel.myApplicationStatus === 'pending') {
+          <p>Schedule confirmed for this date.</p>
+          @if (sel.myApplicationId && !isCancelLocked(sel.shiftDate)) {
+            <button type="button" class="sw-outline" [disabled]="scheduleBusy()" (click)="cancelApplication(sel.myApplicationId)">
+              Cancel Duty
+            </button>
+          } @else if (isCancelLocked(sel.shiftDate)) {
+            <span class="vits-chip warn">Locked (&lt;2d)</span>
+          }
+        } @else if (sel.status === 'open' && sel.slotsTaken < sel.slotsTotal) {
+          <button type="button" class="sw-primary" [disabled]="scheduleBusy() || auth.isOffline()" (click)="requestShift(sel)">
+            {{ scheduleBusy() ? 'Confirming…' : 'Confirm Schedule' }}
+          </button>
+        } @else {
+          <p>This date is unavailable.</p>
+        }
+      </div>
+    } @else {
+      <p class="sw-muted">No batch published for {{ selectedCalDate() }}.</p>
+    }
+  </section>
+}
+
+@if (auth.role() === 'OIC' && selectedStudentDetail(); as detail) {
+  <div
+    class="vits-sheet-backdrop"
+    role="button"
+    tabindex="0"
+    (click)="closeStudentDetail()"
+    (keyup.enter)="closeStudentDetail()"
+  >
+    <div
+      class="vits-bottom-sheet"
+      role="dialog"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+      (keyup.enter)="$event.stopPropagation()"
+    >
+      <i class="vits-sheet-handle"></i>
+      <div class="vits-row">
+        <div class="vits-row" style="justify-content: flex-start;">
+          <div class="vits-avatar">{{ initials(detail.userFullName) }}</div>
+          <div>
+            <strong>{{ detail.userFullName }}</strong>
+            <div class="vits-muted">{{ detail.shiftDate }} · PLV CEIT Library</div>
+          </div>
+        </div>
+        <span [class]="'vits-chip ' + statusChip(detail.status)">
+          {{ detail.status === 'in_progress' ? 'On duty' : detail.status }}
+        </span>
+      </div>
+      <div class="vits-detail-grid">
+        <div>
+          <small>Time-In</small>
+          <strong>{{ formatTime(detail.attendance.checkInAt) }}</strong>
+        </div>
+        <div>
+          <small>Time-Out</small>
+          <strong>{{ formatTime(detail.attendance.checkOutAt) }}</strong>
+        </div>
+        <div>
+          <small>Window</small>
+          <strong>{{ formatTimeRange(detail) }}</strong>
+        </div>
+        <div>
+          <small>Sync</small>
+          <strong>{{ detail.pendingSync ? 'Pending' : 'Synced' }}</strong>
+        </div>
+      </div>
+      <div class="vits-row">
+        <ion-button fill="outline" size="small" (click)="closeStudentDetail(); go('/shift/' + detail.id)">
+          Shift Detail
+        </ion-button>
+        <ion-button size="small" (click)="closeStudentDetail()">Done</ion-button>
+      </div>
+    </div>
+  </div>
+}

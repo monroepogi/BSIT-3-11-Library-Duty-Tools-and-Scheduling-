@@ -1,4 +1,7 @@
 <ion-content [fullscreen]="true">
+  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+    <ion-refresher-content pullingText="Pull to refresh" refreshingSpinner="crescent"></ion-refresher-content>
+  </ion-refresher>
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
       <ion-title>Duty Workspace</ion-title>
@@ -148,25 +151,25 @@
     } @empty {
       <div class="vits-empty">No duty log entries yet.</div>
     }
-
-    @if (selectedEntry(); as entry) {
-      <div
-        class="interaction-backdrop"
-        role="button"
-        tabindex="0"
-        (click)="selectedEntry.set(null)"
-        (keyup.enter)="selectedEntry.set(null)"
-      ></div>
-      <section class="interaction-sheet vits-stack" role="dialog" aria-label="Confirm record update">
-        <div class="sheet-handle"></div>
-        <h2>{{ entry.entityKind === 'visitor' ? 'Check out visitor?' : 'Confirm return?' }}</h2>
-        <strong>{{ entry.title }}</strong>
-        <p>{{ entry.detail }}</p>
-        <ion-button expand="block" [disabled]="saving()" (click)="confirmEntry()">
-          {{ saving() ? 'Updating…' : 'Confirm' }}
-        </ion-button>
-        <ion-button fill="clear" (click)="selectedEntry.set(null)">Cancel</ion-button>
-      </section>
-    }
   </div>
 </ion-content>
+
+@if (selectedEntry(); as entry) {
+  <div
+    class="interaction-backdrop"
+    role="button"
+    tabindex="0"
+    (click)="selectedEntry.set(null)"
+    (keyup.enter)="selectedEntry.set(null)"
+  ></div>
+  <section class="interaction-sheet vits-stack" role="dialog" aria-label="Confirm record update">
+    <div class="sheet-handle"></div>
+    <h2>{{ entry.entityKind === 'visitor' ? 'Check out visitor?' : 'Confirm return?' }}</h2>
+    <strong>{{ entry.title }}</strong>
+    <p>{{ entry.detail }}</p>
+    <ion-button expand="block" [disabled]="saving()" (click)="confirmEntry()">
+      {{ saving() ? 'Updating…' : 'Confirm' }}
+    </ion-button>
+    <ion-button fill="clear" (click)="selectedEntry.set(null)">Cancel</ion-button>
+  </section>
+}

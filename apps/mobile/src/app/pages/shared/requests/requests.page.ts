@@ -5,6 +5,8 @@ import {
   IonButtons,
   IonContent,
   IonHeader,
+  IonRefresher,
+  IonRefresherContent,
   IonTitle,
   IonToolbar,
   NavController,
@@ -42,6 +44,8 @@ type DisplayRequest = {
     IonBackButton,
     IonTitle,
     IonContent,
+    IonRefresher,
+    IonRefresherContent,
     IonButton,
   ],
 })
@@ -190,5 +194,13 @@ export class RequestsPage {
 
   newRequest(): void {
     void this.nav.navigateForward('/request-new');
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    try {
+      await this.sync.syncNow(true).catch(() => undefined);
+    } finally {
+      void (event as { target?: { complete?: () => void } }).target?.complete?.();
+    }
   }
 }

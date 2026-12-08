@@ -5,6 +5,8 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonRefresher,
+  IonRefresherContent,
   IonTitle,
   IonToolbar,
   NavController,
@@ -90,7 +92,7 @@ function buildHomeCalendarCells(
   selector: 'app-home',
   templateUrl: './home.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonIcon],
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonRefresher, IonRefresherContent, IonIcon],
 })
 export class HomePage implements OnInit {
   readonly auth = inject(AuthService);
@@ -258,6 +260,20 @@ export class HomePage implements OnInit {
     void this.sync.syncNow().catch(() => undefined);
     void this.notifications.refresh();
     void this.loadRoleHomeData();
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    const refresher = event.target as { complete?: () => Promise<void> } | null;
+    try {
+      this.clock.set(Date.now());
+      await Promise.all([
+        this.sync.syncNow(true).catch(() => undefined),
+        this.notifications.refresh(),
+        this.loadRoleHomeData(),
+      ]);
+    } finally {
+      await refresher?.complete?.();
+    }
   }
 
   openAlerts(): void {

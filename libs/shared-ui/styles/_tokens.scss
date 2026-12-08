@@ -343,10 +343,10 @@ ion-tab-button.tab-selected ion-icon {
   margin-bottom: var(--vits-space-3);
   font-weight: 600;
   font-size: 0.85rem;
-  color: var(--vits-on-primary);
+  color: var(--vits-on-ink);
 }
-.vits-banner.duty    { background: var(--vits-ink); box-shadow: var(--vits-shadow); }
-.vits-banner.duty .vits-muted { color: var(--vits-on-primary); opacity: 0.85; }
+.vits-banner.duty    { background: var(--vits-ink); color: var(--vits-on-ink); box-shadow: var(--vits-shadow); }
+.vits-banner.duty .vits-muted { color: var(--vits-on-ink); opacity: 0.85; }
 .vits-banner.duty ion-icon { color: var(--vits-accent); }
 .vits-banner.offline { background: var(--vits-soft-orange); color: var(--vits-warning); }
 .vits-banner.pending { background: var(--vits-soft-blue); color: var(--vits-primary); }

@@ -10,6 +10,8 @@ import {
   IonHeader,
   IonIcon,
   IonLabel,
+  IonRefresher,
+  IonRefresherContent,
   IonSegment,
   IonSegmentButton,
   IonTitle,
@@ -46,6 +48,8 @@ interface VisitorDisplayRow {
     IonBackButton,
     IonTitle,
     IonContent,
+    IonRefresher,
+    IonRefresherContent,
     IonSegment,
     IonSegmentButton,
     IonLabel,
@@ -211,5 +215,13 @@ export class VisitorsPage {
 
   add(): void {
     void this.nav.navigateForward('/visitor-new');
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    try {
+      await this.sync.syncNow(true).catch(() => undefined);
+    } finally {
+      void (event as { target?: { complete?: () => void } }).target?.complete?.();
+    }
   }
 }

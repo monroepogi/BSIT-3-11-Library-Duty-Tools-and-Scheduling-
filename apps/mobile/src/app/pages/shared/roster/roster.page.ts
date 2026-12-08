@@ -5,6 +5,8 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonRefresher,
+  IonRefresherContent,
   IonTitle,
   IonToolbar,
   NavController,
@@ -81,7 +83,7 @@ function buildMonthCells(
   selector: 'app-roster',
   templateUrl: './roster.page.html',
   standalone: true,
-  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonButton],
+  imports: [FormsModule, IonHeader, IonToolbar, IonTitle, IonContent, IonRefresher, IonRefresherContent, IonIcon, IonButton],
 })
 export class RosterPage implements OnInit {
   readonly auth = inject(AuthService);
@@ -152,6 +154,18 @@ export class RosterPage implements OnInit {
   ionViewWillEnter(): void {
     void this.sync.syncNow().catch(() => undefined);
     void this.loadAvailableDates();
+  }
+
+  async handleRefresh(event: Event): Promise<void> {
+    const refresher = event.target as { complete?: () => Promise<void> } | null;
+    try {
+      await Promise.all([
+        this.sync.syncNow(true).catch(() => undefined),
+        this.loadAvailableDates(),
+      ]);
+    } finally {
+      await refresher?.complete?.();
+    }
   }
 
   shiftRosterMonth(delta: number): void {
