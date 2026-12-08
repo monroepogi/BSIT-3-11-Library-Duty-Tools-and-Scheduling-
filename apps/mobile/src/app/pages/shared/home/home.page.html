@@ -1,11 +1,13 @@
 <ion-content [fullscreen]="true">
-  <ion-header class="ion-no-border vits-scroll-header">
-    <ion-toolbar>
-      <ion-title>{{ auth.role() === 'OIC' ? 'Duty overview' : 'Home' }}</ion-title>
-    </ion-toolbar>
-  </ion-header>
+  @if (auth.role() !== 'STUDENT') {
+    <ion-header class="ion-no-border vits-scroll-header">
+      <ion-toolbar>
+        <ion-title>{{ auth.role() === 'OIC' ? 'Duty overview' : 'Home' }}</ion-title>
+      </ion-toolbar>
+    </ion-header>
+  }
 
-  <div class="vits-page">
+  <div class="vits-page" [class.student-home]="auth.role() === 'STUDENT'">
 
     @if (auth.isOffline()) {
       <div class="vits-banner offline">
@@ -26,139 +28,42 @@
       </div>
     }
 
-    @if (notifications.notifications().length > 0) {
-      <div class="vits-card">
-        <div class="vits-row">
-          <strong>Alerts</strong>
-          <div class="vits-row">
-            @if (notifications.unreadCount() > 0) {
-              <span class="vits-chip warn">{{ notifications.unreadCount() }} unread</span>
-              <ion-button fill="clear" size="small" (click)="notifications.markAllRead()">Mark all</ion-button>
-            } @else {
-              <span class="vits-chip ok">All read</span>
-            }
-          </div>
-        </div>
-        @for (n of notifications.notifications().slice(0, 4); track n.id) {
-          <div
-            class="vits-row"
-            role="button"
-            tabindex="0"
-            (click)="notifications.markRead(n.id)"
-            (keyup.enter)="notifications.markRead(n.id)"
-          >
-            <div>
-              <strong>{{ n.title }}</strong>
-              <div class="vits-muted">{{ n.body }}</div>
-            </div>
-            @if (!n.readAt) {
-              <span class="vits-chip info">New</span>
-            }
-          </div>
-        }
-      </div>
-    }
-
     @if (auth.role() === 'STUDENT') {
-      <h2 class="vits-heading">Good day, {{ auth.userName() }}</h2>
-
-      @if (auth.onDuty()) {
-        <div class="vits-banner duty">
-          <ion-icon name="time-outline"></ion-icon> You are ON DUTY
-        </div>
-      }
-
-      @if (nextShift(); as s) {
-        <div class="vits-duty-hero">
-          <div class="vits-row">
-            <span class="vits-chip ok">{{ auth.onDuty() ? 'In progress' : 'Confirmed' }}</span>
-            <span class="vits-muted">{{ s.shiftDate }}</span>
-          </div>
-          <h2>PLV CEIT Library</h2>
-          <p class="vits-muted">{{ formatTimeRange(s) }} · Daily batch</p>
-          <div class="vits-row" style="margin-top: var(--vits-space-3);">
-            <ion-button [color]="auth.onDuty() ? 'danger' : 'primary'" (click)="go('/my-qr')">
-              <ion-icon slot="start" name="qr-code-outline"></ion-icon> Show Duty QR
-            </ion-button>
-            <ion-button fill="outline" (click)="go('/student/roster')">
-              Roster
-            </ion-button>
-          </div>
-        </div>
-      } @else {
-        <div class="vits-card">
-          <strong>No confirmed duty yet</strong>
-          <div class="vits-row" style="margin-top: var(--vits-space-3);">
-            <ion-button (click)="go('/my-qr')">
-              <ion-icon slot="start" name="qr-code-outline"></ion-icon> Show Duty QR
-            </ion-button>
-            <ion-button fill="outline" (click)="go('/student/roster')">
-              Roster
-            </ion-button>
-          </div>
-        </div>
-      }
-
-      <div class="vits-card vits-row">
-        <div class="vits-ring">
-          <svg viewBox="0 0 36 36">
-            <circle class="bg" cx="18" cy="18" r="15.9155"></circle>
-            <circle class="fg" cx="18" cy="18" r="15.9155" [attr.stroke-dasharray]="percent() + ', 100'"></circle>
-          </svg>
-          <div class="label">{{ percent() }}%</div>
-        </div>
-        <div>
-          <strong>Duty hours</strong>
-          <div class="vits-muted">{{ hoursDone() }} / {{ hoursRequired() }} hrs (20h max)</div>
-        </div>
-      </div>
-
-      <div class="vits-card vits-stack">
-        <div class="vits-row">
-          <h3 class="vits-heading" style="margin: 0;">Schedule Calendar</h3>
-          <span class="vits-chip info">4–6 / day</span>
-        </div>
-
-        <div class="vits-cal-legend">
-          <span><i class="dot-free"></i> Free (0/6)</span>
-          <span><i class="dot-incomplete"></i> Open (1–5/6)</span>
-          <span><i class="dot-full"></i> Full (6/6)</span>
-        </div>
-
-        <div class="vits-cal">
-          <div class="vits-cal-header">
-            <ion-button size="small" fill="outline" [disabled]="!canGoPrevMonth()" (click)="shiftCalendarMonth(-1)">‹</ion-button>
-            <strong>{{ calendarMonthLabel() }}</strong>
-            <ion-button size="small" fill="outline" (click)="shiftCalendarMonth(1)">›</ion-button>
-          </div>
-          <div class="vits-cal-grid">
-            <div class="vits-cal-dow">Mon</div>
-            <div class="vits-cal-dow">Tue</div>
-            <div class="vits-cal-dow">Wed</div>
-            <div class="vits-cal-dow">Thu</div>
-            <div class="vits-cal-dow">Fri</div>
-            <div class="vits-cal-dow">Sat</div>
-            <div class="vits-cal-dow sun">Sun</div>
-            @for (cell of calendarCells(); track cell.dateStr) {
-              @if (cell.empty) {
-                <div class="vits-cal-day empty"></div>
-              } @else {
-                <button
-                  type="button"
-                  [class]="'vits-cal-day ' + cell.dayClass"
-                  [class.sunday]="cell.isSunday"
-                  [class.past]="cell.isPast"
-                  [class.confirmed]="cell.confirmedByMe"
-                  [class.selected]="!cell.isSunday && !cell.isPast && cell.dateStr === selectedCalDate()"
-                  [disabled]="cell.isSunday || cell.isPast"
-                  (click)="selectCalendarDay(cell)"
-                >
-                  {{ cell.dayNum }}
-                </button>
-              }
+      <main class="student-workspace">
+        <header class="sw-top">
+          <img class="sw-brand" src="vits-logo.png" alt="VITS"/>
+          <img class="sw-brand sw-brand-dark" src="vits-logo-dark.png" alt="VITS"/>
+          <div class="sw-top-spacer"></div>
+          @if (panel() !== 'overview') {
+            <button type="button" class="sw-round" aria-label="Back to overview" (click)="panel.set('overview')">←</button>
+          }
+          <button type="button" class="sw-round" aria-label="Notifications" (click)="openAlerts()">
+            <ion-icon name="notifications-outline"></ion-icon>
+            @if (notifications.unreadCount()) {
+              <b>{{ notifications.unreadCount() }}</b>
             }
-          </div>
-        </div>
+          </button>
+        </header>
+
+        @if (panel() === 'overview') {
+          <section class="sw-welcome">
+            <div>
+              <small>PLV CEIT LIBRARY</small>
+              <h1>Hello, {{ auth.userName().split(' ')[0] }}.</h1>
+              <p>Make every duty hour count.</p>
+            </div>
+            <div class="sw-welcome-art" aria-hidden="true">
+              <ion-icon name="book-outline"></ion-icon>
+              <i></i>
+            </div>
+          </section>
+        }
+
+        <nav class="sw-switch" aria-label="Dashboard sections" [hidden]="panel() === 'overview'">
+          @for (tab of panels; track tab.id) {
+            <button type="button" [class.active]="panel() === tab.id" (click)="panel.set(tab.id)">{{ tab.label }}</button>
+          }
+        </nav>
 
         @if (scheduleError()) {
           <div class="vits-banner bad" role="alert">{{ scheduleError() }}</div>
@@ -167,80 +72,301 @@
           <div class="vits-banner duty" role="status">{{ scheduleFeedback() }}</div>
         }
 
-        @if (selectedDayAvail(); as sel) {
-          <div class="vits-card" style="margin-bottom: 0;">
-            <div class="vits-row">
-              <strong>{{ sel.shiftDate }} · {{ formatHHmm(sel.startTime) }}–{{ formatHHmm(sel.endTime) }}</strong>
-              <span [class]="'vits-chip ' + (sel.slotsTaken >= sel.slotsTotal ? 'bad' : 'ok')">
-                {{ sel.slotsTaken }}/{{ sel.slotsTotal }}
-              </span>
+        @if (panel() === 'overview') {
+          <section class="sw-hero">
+            <div>
+              <small>SEMESTER PROGRESS (20H CAP)</small>
+              <h2>{{ hoursDone() }}<span> / {{ hoursRequired() }} hrs</span></h2>
+              <p>{{ remainingHours() }} hours remaining</p>
+              <button type="button" (click)="panel.set('history')">View duty history →</button>
             </div>
-            <div style="margin-top: var(--vits-space-2);">
-              @if (sel.myApplicationStatus === 'approved' || sel.myApplicationStatus === 'pending') {
-                @if (isCancelLocked(sel.shiftDate)) {
-                  <ion-button size="small" fill="outline" disabled>Locked (&lt;2d)</ion-button>
-                } @else if (sel.myApplicationId) {
-                  <ion-button size="small" color="danger" fill="outline" [disabled]="scheduleBusy()" (click)="cancelApplication(sel.myApplicationId)">
-                    Cancel Duty
-                  </ion-button>
+            <div class="sw-ring" [style.--progress]="percent() + '%'">
+              <strong>{{ percent() }}%</strong>
+            </div>
+          </section>
+
+          <div class="sw-title">
+            <h2>Your next step</h2>
+            <button type="button" (click)="panel.set('apply')">Find dates →</button>
+          </div>
+
+          @if (nextShift(); as s) {
+            <article class="sw-ticket">
+              <div class="sw-date">
+                <small>{{ s.shiftDate.slice(0,4) }}</small>
+                <strong>{{ s.shiftDate.slice(8) }}</strong>
+                <small>{{ s.shiftDate.slice(5,7) }}</small>
+              </div>
+              <div>
+                <small>{{ s.status === 'in_progress' ? 'ON DUTY' : 'CONFIRMED' }}</small>
+                <h3>PLV CEIT Library</h3>
+                <p>{{ s.shiftDate }} · {{ formatTimeRange(s) }}</p>
+                <p>OIC: {{ s.oicName }}</p>
+                @if (s.status === 'in_progress') {
+                  <p class="live-duty">On duty · {{ liveDutyMinutes() }} min elapsed</p>
+                  <button type="button" class="sw-outline" (click)="go('/student/tasks')">Open duty workspace</button>
                 }
-              } @else if (sel.status === 'open' && sel.slotsTaken < sel.slotsTotal) {
-                <ion-button size="small" [disabled]="scheduleBusy() || auth.isOffline()" (click)="requestShift(sel)">
-                  Confirm Schedule
-                </ion-button>
+              </div>
+              <button type="button" class="sw-primary" (click)="go('/student/qr')">
+                {{ s.status === 'in_progress' ? 'Time-out QR' : 'Time-in QR' }}
+              </button>
+            </article>
+          } @else {
+            <article class="sw-empty">
+              <ion-icon name="calendar-outline"></ion-icon>
+              <h3>Ready for your next duty?</h3>
+              <p>Choose an open date to confirm your 8:00 AM–5:00 PM duty slot right away.</p>
+              <button type="button" class="sw-primary" (click)="panel.set('apply')">Book a duty date</button>
+            </article>
+          }
+
+          <div class="sw-title"><h2>Quick actions</h2></div>
+          <div class="sw-tools">
+            <button type="button" (click)="go('/messages')">
+              <ion-icon name="mail-outline"></ion-icon>
+              <strong>Messages</strong>
+              <small>Contact library staff</small>
+            </button>
+            <button type="button" (click)="panel.set('apply')">
+              <ion-icon name="calendar-outline"></ion-icon>
+              <strong>Book duty</strong>
+              <small>Instant confirmation</small>
+            </button>
+            <button type="button" (click)="go('/student/tasks')">
+              <ion-icon name="clipboard-outline"></ion-icon>
+              <strong>Duty workspace</strong>
+              <small>Visitor and baggage logs</small>
+            </button>
+            <button type="button" (click)="go('/student/requests')">
+              <ion-icon name="mail-outline"></ion-icon>
+              <strong>Requests</strong>
+              <small>Swap or leave</small>
+            </button>
+            <button type="button" (click)="panel.set('rules')">
+              <ion-icon name="shield-checkmark-outline"></ion-icon>
+              <strong>Guidelines</strong>
+              <small>Before your duty</small>
+            </button>
+          </div>
+        } @else if (panel() === 'apply') {
+          <div class="sw-title">
+            <h2>Choose your duty date</h2>
+            <button type="button" (click)="loadAvailableDates()">Refresh</button>
+          </div>
+          <p class="sw-muted">Select an open date to confirm your 8:00 AM–5:00 PM duty slot (first-come, first-served, 4–6 slots/day).</p>
+
+          <section class="sw-sheet calendar-redesign">
+            <div class="sw-title">
+              <button type="button" [disabled]="!canGoPrevMonth()" (click)="shiftCalendarMonth(-1)">‹</button>
+              <h3>{{ calendarMonthLabel() }}</h3>
+              <button type="button" (click)="shiftCalendarMonth(1)">›</button>
+            </div>
+            <div class="sw-calendar">
+              @for (d of weekdays; track $index) {
+                <small>{{ d }}</small>
+              }
+              @for (cell of calendarCells(); track cell.dateStr) {
+                @if (cell.empty) {
+                  <span></span>
+                } @else {
+                  <button
+                    type="button"
+                    [class.day-free]="cell.avail && cell.avail.status === 'open' && cell.avail.slotsTaken === 0 && cell.avail.slotsTotal > 0"
+                    [class.day-incomplete]="cell.avail && cell.avail.status === 'open' && cell.avail.slotsTaken > 0 && cell.avail.slotsTaken < cell.avail.slotsTotal"
+                    [class.day-full]="cell.avail && cell.avail.status === 'open' && cell.avail.slotsTaken >= cell.avail.slotsTotal"
+                    [class.confirmed]="cell.confirmedByMe"
+                    [class.chosen]="selectedCalDate() === cell.dateStr"
+                    [disabled]="cell.isPast || cell.isSunday"
+                    (click)="selectCalendarDay(cell)"
+                  >
+                    <strong>{{ cell.dayNum }}</strong>
+                    <small>
+                      {{ cell.isSunday ? 'Closed' : cell.isPast ? 'Past' : cell.confirmedByMe ? 'Booked' : !cell.avail || cell.avail.status !== 'open' ? 'Closed' : cell.avail.slotsTaken >= cell.avail.slotsTotal ? 'Full' : cell.avail.slotsTaken > 0 ? 'Limited' : 'Open' }}
+                    </small>
+                  </button>
+                }
+              }
+            </div>
+          </section>
+
+          @if (dateSheet()) {
+            <div
+              class="interaction-backdrop"
+              role="button"
+              tabindex="0"
+              (click)="dateSheet.set(false)"
+              (keyup.enter)="dateSheet.set(false)"
+            ></div>
+            <section class="interaction-sheet" role="dialog" aria-label="Duty date details">
+              <div class="sheet-handle"></div>
+              <div class="sw-title">
+                <h2>Duty details</h2>
+                <button type="button" (click)="dateSheet.set(false)">Close ✕</button>
+              </div>
+              @if (selectedDayAvail(); as sel) {
+                <div class="sw-sheet">
+                  <small>SELECTED DATE</small>
+                  <h2>{{ sel.shiftDate }}</h2>
+                  <p>{{ formatHHmm(sel.startTime) }} – {{ formatHHmm(sel.endTime) }} · {{ sel.slotsTotal - sel.slotsTaken }} slots remaining</p>
+                  <div class="capacity-meter"><i [style.width.%]="sel.slotsTotal ? (100 * sel.slotsTaken) / sel.slotsTotal : 0"></i></div>
+                  <small>{{ sel.slotsTaken }} of {{ sel.slotsTotal }} slots taken</small>
+                  @if (sel.myApplicationStatus === 'approved' || sel.myApplicationStatus === 'pending') {
+                    <p>Schedule confirmed for this date.</p>
+                    @if (sel.myApplicationId && !isCancelLocked(sel.shiftDate)) {
+                      <button type="button" class="sw-outline" [disabled]="scheduleBusy()" (click)="cancelApplication(sel.myApplicationId)">
+                        Cancel Duty
+                      </button>
+                    } @else if (isCancelLocked(sel.shiftDate)) {
+                      <span class="vits-chip warn">Locked (&lt;2d)</span>
+                    }
+                  } @else if (sel.status === 'open' && sel.slotsTaken < sel.slotsTotal) {
+                    <button type="button" class="sw-primary" [disabled]="scheduleBusy() || auth.isOffline()" (click)="requestShift(sel)">
+                      {{ scheduleBusy() ? 'Confirming…' : 'Confirm Schedule' }}
+                    </button>
+                  } @else {
+                    <p>This date is unavailable.</p>
+                  }
+                </div>
               } @else {
-                <span class="vits-chip bad">Batch Full</span>
+                <p class="sw-muted">No batch published for {{ selectedCalDate() }}.</p>
+              }
+            </section>
+          }
+
+          <div class="sw-title">
+            <h2>Confirmed Duties</h2>
+            <span>{{ confirmedUpcoming().length }}</span>
+          </div>
+          @for (c of confirmedUpcoming(); track c.id) {
+            <article class="sw-sheet">
+              <div class="sw-title">
+                <strong>{{ c.shiftDate }}</strong>
+                <span [class]="'vits-chip ' + statusChip(c.status)">{{ c.status === 'in_progress' ? 'On duty' : 'Confirmed' }}</span>
+              </div>
+              <p>PLV CEIT Library · {{ formatTimeRange(c) }}</p>
+              @if (c.status !== 'in_progress') {
+                @if (matchingApplicationForShift(c.shiftDate); as app) {
+                  @if (isCancelLocked(c.shiftDate)) {
+                    <span class="vits-chip warn">Locked (&lt;2d)</span>
+                  } @else if (app.myApplicationId) {
+                    <button type="button" class="sw-outline" [disabled]="scheduleBusy()" (click)="cancelApplication(app.myApplicationId)">
+                      Cancel Duty
+                    </button>
+                  }
+                }
+              }
+            </article>
+          } @empty {
+            <p class="sw-muted">No confirmed upcoming duties yet.</p>
+          }
+        } @else if (panel() === 'history') {
+          <div class="sw-title">
+            <h2>Duty history</h2>
+            <button type="button" (click)="go('/student/roster')">Calendar →</button>
+          </div>
+          <div class="sw-sheet">
+            <small>VERIFIED HOURS (20H CAP)</small>
+            <h2>{{ hoursDone() }} hrs</h2>
+            <p>{{ remainingHours() }} hours remaining</p>
+          </div>
+          @for (s of dutyHistory(); track s.id) {
+            <article class="sw-sheet">
+              <div class="sw-title">
+                <strong>{{ s.shiftDate }}</strong>
+                <span [class]="'vits-chip ' + statusChip(s.status)">{{ s.status }}</span>
+              </div>
+              <p>PLV CEIT Library · {{ s.oicName }}</p>
+              <div class="sw-times">
+                <div><small>TIME IN</small><strong>{{ formatTime(s.attendance.checkInAt) }}</strong></div>
+                <div><small>TIME OUT</small><strong>{{ formatTime(s.attendance.checkOutAt) }}</strong></div>
+              </div>
+              <p>{{ s.attendance.verificationStatus }} · {{ verifiedHours(s) }} verified hours</p>
+              <button type="button" class="sw-outline" (click)="go('/shift/' + s.id)">View record</button>
+            </article>
+          } @empty {
+            <p class="sw-muted">No duty records yet.</p>
+          }
+        } @else if (panel() === 'alerts') {
+          <div class="sw-title">
+            <h2>Notifications</h2>
+            <button type="button" (click)="notifications.markAllRead()">Mark all read</button>
+          </div>
+          <div class="sw-switch">
+            <button type="button" [class.active]="!unreadOnly()" (click)="unreadOnly.set(false)">All</button>
+            <button type="button" [class.active]="unreadOnly()" (click)="unreadOnly.set(true)">Unread ({{ notifications.unreadCount() }})</button>
+            <button type="button" (click)="notifications.refresh()">Refresh</button>
+          </div>
+          @for (n of visibleNotifications(); track n.id) {
+            <button
+              type="button"
+              class="sw-sheet sw-alert"
+              (click)="toggleAlert(n.id)"
+              [attr.aria-expanded]="expandedAlert() === n.id"
+            >
+              <strong>{{ n.title }} @if (!n.readAt) {<span class="vits-chip info">New</span>}</strong>
+              @if (expandedAlert() === n.id) {
+                <p class="interaction-reveal">{{ n.body }}</p>
+              } @else {
+                <p class="alert-preview">{{ n.body }}</p>
+              }
+              <small>{{ n.createdAt.slice(0,10) }} · {{ formatTime(n.createdAt) }} · {{ expandedAlert() === n.id ? 'Collapse' : 'Read more' }}</small>
+            </button>
+          } @empty {
+            <p class="sw-muted">You're all caught up.</p>
+          }
+        } @else {
+          <div class="sw-title"><h2>Duty guidelines</h2></div>
+          @for (g of guidelines; track g.title) {
+            <article class="sw-sheet">
+              <strong>{{ g.title }}</strong>
+              <p>{{ g.desc }}</p>
+            </article>
+          }
+        }
+      </main>
+    }
+
+    @if (auth.role() === 'OIC') {
+      <section class="oic-hero">
+        <img src="vits-logo.png" alt="VITS"/>
+        <small>PLV CEIT LIBRARY OPERATIONS</small>
+        <h1>Hello, {{ auth.userName().split(' ')[0] }}.</h1>
+        <p>Manage today’s duty and library activity.</p>
+      </section>
+
+      @if (notifications.notifications().length > 0) {
+        <div class="vits-card">
+          <div class="vits-row">
+            <strong>Alerts</strong>
+            <div class="vits-row">
+              @if (notifications.unreadCount() > 0) {
+                <span class="vits-chip warn">{{ notifications.unreadCount() }} unread</span>
+                <ion-button fill="clear" size="small" (click)="notifications.markAllRead()">Mark all</ion-button>
+              } @else {
+                <span class="vits-chip ok">All read</span>
               }
             </div>
           </div>
-        } @else if (selectedCalDate()) {
-          <div class="vits-muted">No batch published for {{ selectedCalDate() }}.</div>
-        }
-      </div>
-
-      @if (confirmedUpcoming().length > 0) {
-        <div class="vits-card vits-stack">
-          <h3 class="vits-heading" style="margin: 0;">Confirmed Duties</h3>
-          @for (c of confirmedUpcoming(); track c.id) {
-            <div class="vits-row">
+          @for (n of notifications.notifications().slice(0, 4); track n.id) {
+            <div
+              class="vits-row"
+              role="button"
+              tabindex="0"
+              (click)="notifications.markRead(n.id)"
+              (keyup.enter)="notifications.markRead(n.id)"
+            >
               <div>
-                <strong>{{ c.shiftDate }}</strong>
-                <div class="vits-muted">{{ formatTimeRange(c) }}</div>
+                <strong>{{ n.title }}</strong>
+                <div class="vits-muted">{{ n.body }}</div>
               </div>
-              @if (c.status === 'in_progress') {
-                <span class="vits-chip ok">On duty</span>
-              } @else if (matchingApplicationForShift(c.shiftDate); as app) {
-                @if (isCancelLocked(c.shiftDate)) {
-                  <span class="vits-chip warn">Locked (&lt;2d)</span>
-                } @else if (app.myApplicationId) {
-                  <ion-button size="small" fill="outline" color="danger" [disabled]="scheduleBusy()" (click)="cancelApplication(app.myApplicationId)">
-                    Cancel Duty
-                  </ion-button>
-                }
+              @if (!n.readAt) {
+                <span class="vits-chip info">New</span>
               }
             </div>
           }
         </div>
       }
 
-      <div class="vits-card vits-stack">
-        <div class="vits-row">
-          <h3 class="vits-heading" style="margin: 0;">Duty Guidelines</h3>
-          <ion-button fill="clear" size="small" (click)="go('/student/tasks')">Duty Log</ion-button>
-        </div>
-        @for (g of guidelines; track g.title) {
-          <div class="vits-guideline-row">
-            <div class="vits-guideline-icon"><ion-icon [name]="g.icon"></ion-icon></div>
-            <div>
-              <strong>{{ g.title }}</strong>
-              <div class="vits-muted">{{ g.desc }}</div>
-            </div>
-          </div>
-        }
-      </div>
-    }
-
-    @if (auth.role() === 'OIC') {
       <div class="vits-oic-overview">
         <div>
           <span class="vits-chip ok">Today’s coverage</span>
@@ -257,6 +383,9 @@
       </div>
 
       <div class="vits-ops-row">
+        <ion-button size="small" fill="outline" (click)="go('/messages')">
+          <ion-icon slot="start" name="mail-outline"></ion-icon> Messages
+        </ion-button>
         <ion-button size="small" fill="outline" (click)="go('/oic/requests')">
           <ion-icon slot="start" name="mail-outline"></ion-icon> Requests
         </ion-button>

@@ -34,9 +34,11 @@ AGENTS.md
 .agents/
 docs/
 _local-admin/
+.vits-data/
 *.docx
 *.pdf
 *.apk
+*.zip
 
 # IDE & OS
 .vscode/*

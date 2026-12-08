@@ -603,3 +603,11 @@ body {
     font-size: 1.4rem;
   }
 }
+
+.admin-sidebar { border-right: 1px solid var(--vits-border); }
+.admin-shell { background: var(--vits-bg); }
+/* Shared identity, desktop density and interaction feedback. */
+.admin-sidebar{background:#0F299F}.admin-brand-mark{background:white;border-radius:14px;padding:6px}.admin-brand-mark img{object-fit:contain}.admin-shell button,.admin-shell a{transition:background .18s,box-shadow .18s,transform .18s}.admin-shell button:active{transform:scale(.98)}.admin-shell button:focus-visible,.admin-shell a:focus-visible{outline:3px solid #9333EA;outline-offset:3px}@media(prefers-reduced-motion:reduce){.admin-shell button,.admin-shell a{transition:none}}
+
+
+html,body,app-root{color-scheme:light;background:#f5f6fa;}

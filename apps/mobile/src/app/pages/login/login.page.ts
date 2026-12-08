@@ -21,6 +21,7 @@ export class LoginPage implements OnInit {
 
   email = '';
   password = '';
+  showPassword = false;
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 

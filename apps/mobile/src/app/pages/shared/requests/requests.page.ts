@@ -4,10 +4,7 @@ import {
   IonButton,
   IonButtons,
   IonContent,
-  IonFab,
-  IonFabButton,
   IonHeader,
-  IonIcon,
   IonTitle,
   IonToolbar,
   NavController,
@@ -46,9 +43,6 @@ type DisplayRequest = {
     IonTitle,
     IonContent,
     IonButton,
-    IonFab,
-    IonFabButton,
-    IonIcon,
   ],
 })
 export class RequestsPage {

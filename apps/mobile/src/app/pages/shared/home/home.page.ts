@@ -100,6 +100,19 @@ export class HomePage implements OnInit {
   private readonly nav = inject(NavController);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly panel = signal('overview');
+  readonly unreadOnly = signal(false);
+  readonly expandedAlert = signal<string | null>(null);
+  readonly dateSheet = signal(false);
+  readonly clock = signal(Date.now());
+  readonly panels = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'apply', label: 'Apply' },
+    { id: 'history', label: 'History' },
+    { id: 'alerts', label: 'Alerts' },
+  ];
+  readonly weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
   readonly availableDates = signal<AvailableShiftDateDto[]>([]);
   readonly selectedCalDate = signal<string | null>(null);
   readonly selectedStudentDetail = signal<(ShiftDto & { pendingSync: boolean }) | null>(null);
@@ -123,26 +136,45 @@ export class HomePage implements OnInit {
   );
 
   readonly guidelines = [
-    { icon: 'time-outline', title: 'Arrive by 8:00 AM', desc: 'Daily batch begins 8:00 AM.' },
+    { icon: 'time-outline', title: 'Arrive by 8:00 AM', desc: 'Daily batch begins 8:00 AM at PLV CEIT Library.' },
     { icon: 'shield-checkmark-outline', title: 'Wear Library Duty ID', desc: 'Visible 8:00 AM–5:00 PM.' },
     { icon: 'camera-outline', title: 'Before & after photos', desc: 'Snap desk before 8 AM & after 5 PM.' },
     { icon: 'mail-outline', title: '2-day cancellation rule', desc: 'Locks within 2 days of duty.' },
     { icon: 'log-out-outline', title: 'No-show = 1-sem ban', desc: 'Unexcused absence blocks slots.' },
   ];
 
+  readonly visibleNotifications = computed(() =>
+    this.notifications.notifications().filter((n) => !this.unreadOnly() || !n.readAt),
+  );
+
   readonly nextShift = computed(() => {
     const uid = this.auth.currentUser()?.id;
     return this.shiftsRepo
       .shifts()
-      .find((s) => s.userId === uid && (s.status === 'scheduled' || s.status === 'in_progress'));
+      .filter((s) => s.userId === uid && (s.status === 'in_progress' || (s.status === 'scheduled' && s.shiftDate >= this.todayIso)))
+      .sort((a, b) => Number(b.status === 'in_progress') - Number(a.status === 'in_progress') || a.shiftDate.localeCompare(b.shiftDate))[0];
+  });
+
+  readonly liveDutyMinutes = computed(() => {
+    const s = this.nextShift();
+    const start = s?.attendance?.checkInAt;
+    return s?.status === 'in_progress' && start ? Math.max(0, Math.floor((this.clock() - Date.parse(start)) / 60000)) : 0;
   });
 
   readonly confirmedUpcoming = computed(() => {
     const uid = this.auth.currentUser()?.id;
     return this.shiftsRepo
       .shifts()
-      .filter((s) => s.userId === uid && (s.status === 'scheduled' || s.status === 'in_progress'));
+      .filter((s) => s.userId === uid && (s.status === 'scheduled' || s.status === 'in_progress'))
+      .sort((a, b) => a.shiftDate.localeCompare(b.shiftDate));
   });
+
+  readonly dutyHistory = computed(() =>
+    this.shiftsRepo
+      .shifts()
+      .filter((s) => s.userId === this.auth.currentUser()?.id)
+      .sort((a, b) => b.shiftDate.localeCompare(a.shiftDate)),
+  );
 
   readonly calendarCells = computed(() => {
     const availMap = new Map(this.availableDates().map((d) => [d.shiftDate, d]));
@@ -192,6 +224,7 @@ export class HomePage implements OnInit {
     const capMin = this.shiftsRepo.hoursSummary()?.semesterCapMinutes ?? 1200;
     return Math.min(20, Math.round(capMin / 60)) || 20;
   });
+  readonly remainingHours = computed(() => Math.max(0, Math.round((this.hoursRequired() - this.hoursDone()) * 10) / 10));
   readonly percent = computed(() => {
     const req = this.hoursRequired();
     return req ? Math.min(100, Math.round((this.hoursDone() / req) * 100)) : 0;
@@ -202,8 +235,10 @@ export class HomePage implements OnInit {
     if (typeof window !== 'undefined') {
       const triggerRefresh = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        this.clock.set(Date.now());
         if (!this.scheduleBusy() && this.auth.isAuthenticated() && !this.auth.isOffline()) {
           void this.loadRoleHomeData();
+          void this.notifications.refresh();
         }
       };
       const timer = setInterval(triggerRefresh, 8_000);
@@ -216,9 +251,27 @@ export class HomePage implements OnInit {
   }
 
   ionViewWillEnter(): void {
+    this.clock.set(Date.now());
     void this.sync.syncNow().catch(() => undefined);
     void this.notifications.refresh();
     void this.loadRoleHomeData();
+  }
+
+  openAlerts(): void {
+    this.panel.set('alerts');
+    void this.notifications.refresh();
+  }
+
+  toggleAlert(id: string): void {
+    this.expandedAlert.set(this.expandedAlert() === id ? null : id);
+    void this.notifications.markRead(id);
+  }
+
+  verifiedHours(s: ShiftDto): number {
+    const a = s.attendance;
+    return a.verificationStatus === 'verified' && a.checkInAt && a.checkOutAt
+      ? Math.max(0, Math.round((Date.parse(a.checkOutAt) - Date.parse(a.checkInAt)) / 360000) / 10)
+      : 0;
   }
 
   private async loadRoleHomeData(): Promise<void> {
@@ -271,6 +324,7 @@ export class HomePage implements OnInit {
   selectCalendarDay(cell: HomeCalCell): void {
     if (cell.empty || cell.isSunday || cell.isPast) return;
     this.selectedCalDate.set(cell.dateStr);
+    this.dateSheet.set(true);
     this.scheduleError.set(null);
     this.scheduleFeedback.set(null);
   }
@@ -302,6 +356,7 @@ export class HomePage implements OnInit {
           { endpointGroup: 'roster' },
         ),
       );
+      this.dateSheet.set(false);
       this.scheduleFeedback.set(
         `Schedule confirmed for ${dateItem.shiftDate} (${this.formatHHmm(dateItem.startTime)} – ${this.formatHHmm(dateItem.endTime)}) and added to Home.`,
       );
@@ -326,6 +381,7 @@ export class HomePage implements OnInit {
           { endpointGroup: 'roster' },
         ),
       );
+      this.dateSheet.set(false);
       this.scheduleFeedback.set('Duty cancelled. That day now has an open slot again.');
       await Promise.all([this.loadAvailableDates(), this.sync.syncNow().catch(() => undefined)]);
     } catch (err) {

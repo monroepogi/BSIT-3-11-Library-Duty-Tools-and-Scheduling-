@@ -1,11 +1,18 @@
 <ion-content [fullscreen]="true">
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
-      <ion-title>Duty Log</ion-title>
+      <ion-title>Duty Workspace</ion-title>
     </ion-toolbar>
   </ion-header>
 
-  <div class="vits-page vits-stack">
+  <div class="vits-page vits-stack student-detail activity">
+    @if (auth.role() === 'STUDENT') {
+      <section class="detail-intro">
+        <span>VITS / STUDENT</span>
+        <h1>Library activity</h1>
+        <p>Record and manage visitor, baggage and material entries.</p>
+      </section>
+    }
 
     @if (auth.isOffline()) {
       <div class="vits-banner offline">
@@ -13,14 +20,44 @@
       </div>
     }
 
-    <div class="vits-card vits-row">
-      <div><strong>{{ visitorCount() }}</strong><div class="vits-muted">Visitors</div></div>
-      <div><strong>{{ baggageCount() }}</strong><div class="vits-muted">Baggage</div></div>
-      <div><strong>{{ loanCount() }}</strong><div class="vits-muted">Books &amp; Thesis</div></div>
+    <div class="workspace-metrics">
+      @for (item of [{kind: 'Visitor', label: 'Visitors', count: visitorCount()}, {kind: 'Baggage', label: 'Baggage', count: baggageCount()}, {kind: 'BookThesis', label: 'Materials', count: loanCount()}]; track item.kind) {
+        <button type="button" [class.metric-selected]="filter() === item.kind" (click)="onFilterChange(item.kind); search.set('')">
+          <strong>{{ item.count }}</strong>
+          <small>{{ item.label }}</small>
+        </button>
+      }
     </div>
 
+    @if (filter() === 'Baggage') {
+      <section class="vits-card slot-panel">
+        <h2>Baggage slots</h2>
+        <p class="vits-muted">Tap an open slot to assign it, or an occupied slot to find its record.</p>
+        <div class="slot-grid">
+          @for (slot of slots; track slot) {
+            <button type="button" [class.occupied]="slotOccupied(slot)" (click)="chooseSlot(slot)">
+              <strong>{{ slot }}</strong>
+              <small>{{ slotOccupied(slot) ? 'Held' : 'Open' }}</small>
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    <ion-button expand="block" (click)="toggleForm()">
+      {{ showForm() ? 'Close entry form' : 'New duty log entry' }}
+    </ion-button>
+
     @if (showForm()) {
-      <div class="vits-card vits-stack">
+      <div
+        class="interaction-backdrop"
+        role="button"
+        tabindex="0"
+        (click)="toggleForm()"
+        (keyup.enter)="toggleForm()"
+      ></div>
+      <div class="interaction-sheet vits-stack" role="dialog" aria-label="New duty entry">
+        <div class="sheet-handle"></div>
         <div class="vits-row">
           <strong>New Duty Log Entry</strong>
           <ion-button fill="clear" size="small" (click)="toggleForm()">Close</ion-button>
@@ -81,11 +118,14 @@
           ></ion-input>
         }
 
-        <ion-button expand="block" [disabled]="!canSubmit()" (click)="saveEntry()">
-          Save Entry
+        <ion-button expand="block" [disabled]="!canSubmit() || saving()" (click)="submitEntry()">
+          {{ saving() ? 'Saving…' : 'Save Entry' }}
         </ion-button>
       </div>
     }
+
+    <ion-input label="Search records" label-placement="floating" fill="outline" [ngModel]="search()" (ngModelChange)="search.set($event)"></ion-input>
+    <ion-button fill="outline" (click)="activeOnly.set(!activeOnly())">{{ activeOnly() ? 'Show all records' : 'Show active records only' }}</ion-button>
 
     <ion-segment [ngModel]="filter()" (ngModelChange)="onFilterChange($event)">
       <ion-segment-button value="All"><ion-label>All</ion-label></ion-segment-button>
@@ -107,7 +147,7 @@
         <div class="vits-muted">{{ entry.detail }} · {{ entry.time }}</div>
         @if (entry.active) {
           <div>
-            <ion-button size="small" (click)="completeEntry(entry)">
+            <ion-button size="small" (click)="selectedEntry.set(entry)">
               {{ entry.entityKind === 'visitor' ? 'Check out' : 'Mark returned' }}
             </ion-button>
           </div>
@@ -116,9 +156,25 @@
     } @empty {
       <div class="vits-empty">No duty log entries yet.</div>
     }
-  </div>
 
-  <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-    <ion-fab-button (click)="toggleForm()"><ion-icon name="add"></ion-icon></ion-fab-button>
-  </ion-fab>
+    @if (selectedEntry(); as entry) {
+      <div
+        class="interaction-backdrop"
+        role="button"
+        tabindex="0"
+        (click)="selectedEntry.set(null)"
+        (keyup.enter)="selectedEntry.set(null)"
+      ></div>
+      <section class="interaction-sheet vits-stack" role="dialog" aria-label="Confirm record update">
+        <div class="sheet-handle"></div>
+        <h2>{{ entry.entityKind === 'visitor' ? 'Check out visitor?' : 'Confirm return?' }}</h2>
+        <strong>{{ entry.title }}</strong>
+        <p>{{ entry.detail }}</p>
+        <ion-button expand="block" [disabled]="saving()" (click)="confirmEntry()">
+          {{ saving() ? 'Updating…' : 'Confirm' }}
+        </ion-button>
+        <ion-button fill="clear" (click)="selectedEntry.set(null)">Cancel</ion-button>
+      </section>
+    }
+  </div>
 </ion-content>

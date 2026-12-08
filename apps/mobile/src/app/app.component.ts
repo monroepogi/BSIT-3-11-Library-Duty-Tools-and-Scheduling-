@@ -5,7 +5,8 @@ import {
   homeOutline, calendarOutline, clipboardOutline, mailOutline, personOutline, bookOutline,
   qrCodeOutline, scanOutline, add, checkmarkCircleOutline, cloudOfflineOutline, syncOutline,
   attachOutline, logOutOutline, timeOutline, shieldCheckmarkOutline, chevronForward,
-  cameraOutline, closeOutline
+  cameraOutline, closeOutline, notificationsOutline, eyeOutline, eyeOffOutline,
+  chatbubblesOutline, refreshOutline, arrowBackOutline
 } from 'ionicons/icons';
 
 @Component({
@@ -16,11 +17,14 @@ import {
 })
 export class AppComponent {
   constructor() {
+    document.documentElement.dataset['vitsTheme'] = 'light';
+    localStorage.setItem('vits-theme', 'light');
     addIcons({
       homeOutline, calendarOutline, clipboardOutline, mailOutline, personOutline, bookOutline,
       qrCodeOutline, scanOutline, add, checkmarkCircleOutline, cloudOfflineOutline, syncOutline,
       attachOutline, logOutOutline, timeOutline, shieldCheckmarkOutline, chevronForward,
-      cameraOutline, closeOutline
+      cameraOutline, closeOutline, notificationsOutline, eyeOutline, eyeOffOutline,
+      chatbubblesOutline, refreshOutline, arrowBackOutline
     });
   }
 }

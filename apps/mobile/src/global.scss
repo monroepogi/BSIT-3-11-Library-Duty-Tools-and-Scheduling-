@@ -1,5 +1,6 @@
 /* Shared VITS design tokens & utilities (libs/shared-ui/styles) */
 @use 'index';
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
 
 /* Core CSS required for Ionic components to work properly */
 @import '@ionic/angular/css/core.css';
@@ -16,3 +17,219 @@
 @import '@ionic/angular/css/text-alignment.css';
 @import '@ionic/angular/css/text-transformation.css';
 @import '@ionic/angular/css/flex-utils.css';
+
+/* Soft mobile surfaces and accessible interaction feedback. */
+ion-content { --background: var(--vits-bg); }
+.vits-card { border: 1px solid rgba(32,38,34,.06); border-radius: 24px; box-shadow: 0 4px 18px rgba(32,38,34,.045); }
+ion-button { --border-radius: 999px; --box-shadow: none; text-transform: none; letter-spacing: 0; }
+ion-tab-bar { border: 1px solid var(--vits-border); }
+@media (prefers-reduced-motion: no-preference) {
+  ion-button { transition: transform .16s ease; }
+  ion-button:active { transform: scale(.97); }
+}
+/* Student-first visual refresh. Shared mobile tokens also affect login and OIC. */
+:root {
+ --vits-primary:#0F299F; --vits-primary-2:#0F299F; --vits-on-primary:#fff; --vits-accent:#F97316; --vits-ink:#000; --vits-text:#000; --vits-info:#0F299F; --vits-bg:#F5F5F7; --vits-bg-gradient:#F5F5F7; --vits-gradient:linear-gradient(135deg,#0F299F,#0F299F); --vits-font-display:'Outfit',system-ui,sans-serif; --vits-font-body:'Outfit',system-ui,sans-serif; --ion-color-primary-rgb:15,41,159; --ion-color-primary-contrast:#fff; --ion-color-primary-contrast-rgb:255,255,255; --ion-color-primary-shade:#0d248c; --ion-color-primary-tint:#273eaa;
+}
+.student-home { max-width: 680px; margin-inline:auto; padding-bottom:24px; }
+.student-greeting { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 20px; }
+.student-greeting h2 { font-size:26px; margin:6px 0; line-height:1.15; }
+.student-greeting p { margin:0; color:var(--vits-muted); }
+.student-greeting img { width:76px; height:auto; border-radius:12px; }
+.student-eyebrow { font-size:11px; font-weight:700; letter-spacing:1.6px; color:#0F299F; }
+.student-progress { background:#0F299F; color:white; border-radius:26px; padding:22px; margin-bottom:18px; box-shadow:0 10px 24px #0f299f20; }
+.student-hours { font-size:42px; font-weight:700; margin:12px 0; }
+.student-hours small { font-size:17px; font-weight:400; }
+.student-progress-track { height:9px; border-radius:99px; background:#ffffff40; overflow:hidden; margin-bottom:12px; }
+.student-progress-track span { display:block; height:100%; background:#F97316; border-radius:99px; transition:width .3s; }
+.student-progress .vits-row { font-size:13px; }
+.student-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:22px; }
+.student-actions button { background:white; border:1px solid #e6e7ec; border-radius:20px; padding:16px; text-align:left; font:600 15px var(--vits-font-body); color:#000; display:grid; gap:10px; }
+.student-actions ion-icon { font-size:24px; color:#0F299F; background:#eef0ff; padding:9px; border-radius:13px; }
+.student-actions button:nth-child(2) ion-icon { color:#9333EA; background:#f3e8ff; }
+.student-actions button:nth-child(3) ion-icon { color:#b84d00; background:#fff1e3; }
+.student-upcoming h2 { font-size:22px; margin:14px 0 4px; }
+.student-note { display:grid; gap:6px; font-size:14px; margin:12px 0; }
+.student-note textarea { width:100%; min-height:76px; border:1px solid #dce0e8; border-radius:12px; padding:10px; font:inherit; color:#000; background:white; }
+.student-tabs ion-tab-button.vits-tab-center { background:#0F299F; --color:#fff; --color-selected:#fff; color:white; }
+.student-tabs ion-tab-bar { background:white; --background:white; border-radius:24px; margin:0 12px 8px; box-shadow:0 4px 20px #00000012; }
+.student-tabs ion-tab-button { --color:#666; --color-selected:#0F299F; }
+/* Student workspace: distinct navigation, focused task screens and responsive layout. */
+.student-workspace {display:grid;gap:18px;max-width:620px;margin:auto;padding: max(12px,env(safe-area-inset-top)) 0 24px;color:#000;font-family:Outfit,system-ui,sans-serif}
+.student-workspace h1,.student-workspace h2,.student-workspace h3,.student-workspace p{margin:0}.student-workspace h1{font-size:32px;letter-spacing:-1.2px}.student-workspace h2{font-size:21px}.student-workspace h3{font-size:17px}.student-workspace p,.sw-muted{font-size:14px;color:#626572}.student-workspace button{font:inherit;cursor:pointer}.student-workspace button:disabled{opacity:.45;cursor:not-allowed}.sw-top,.sw-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.sw-top small{font-size:11px;letter-spacing:2px;color:#0F299F;font-weight:700}.sw-round{position:relative;border:0;background:white;border-radius:50%;width:48px;height:48px;font-size:24px!important;color:#0F299F}.sw-round b{position:absolute;top:0;right:0;background:#F97316;color:#000;border-radius:20px;font-size:11px;padding:3px 6px}.sw-switch{display:flex;gap:5px;background:#e9eaf0;border-radius:100px;padding:5px;overflow:auto}.sw-switch button{flex:1;border:0;background:transparent;border-radius:100px;padding:11px 9px;font-size:13px;white-space:nowrap;color:#555}.sw-switch button.active{background:#fff;color:#0F299F;font-weight:700;box-shadow:0 2px 8px #0000000b}.sw-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0F299F;color:white;border-radius:30px;padding:24px;min-height:180px;overflow:hidden}.sw-hero small{font-size:11px;letter-spacing:1.4px;color:#dce3ff}.sw-hero h2{font-size:43px;line-height:1.2}.sw-hero h2 span{font-size:16px;font-weight:400}.sw-hero p{color:#e1e5ff}.sw-hero button{background:transparent;color:white;border:0;padding:12px 0 0;font-size:13px;text-align:left}.sw-ring{flex:none;width:90px;height:90px;border-radius:50%;background:conic-gradient(#F97316 var(--progress),#ffffff30 0);display:grid;place-items:center}.sw-ring strong{width:73px;height:73px;border-radius:50%;background:#0F299F;display:grid;place-items:center;font-size:20px}.sw-title button{border:0;background:transparent;color:#0F299F;font-size:14px;font-weight:600}.sw-ticket,.sw-sheet,.sw-empty{background:#fff;border-radius:24px;padding:18px;display:grid;gap:10px;border:1px solid #e9eaf0}.sw-ticket{grid-template-columns:65px 1fr;align-items:center}.sw-ticket small{color:#0F299F;font-weight:600}.sw-date{display:grid;place-items:center;background:#e9edff;border-radius:18px;padding:12px 4px;color:#0F299F}.sw-date strong{font-size:30px}.sw-ticket .sw-primary,.sw-wide{grid-column:1/-1}.sw-primary,.sw-outline{border:0;border-radius:100px;padding:14px 18px;font-weight:600!important;width:100%;background:#0F299F;color:white}.sw-outline{background:#f0f2ff;color:#0F299F}.sw-empty{text-align:center;justify-items:center;padding:24px}.sw-empty ion-icon{font-size:34px;color:#9333EA}.sw-tools{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sw-tools button{display:grid;gap:6px;text-align:left;border:0;background:#fff;border-radius:24px;padding:18px;color:#000}.sw-tools button:nth-child(1){background:#fff0e5}.sw-tools button:nth-child(2){background:#eee9ff}.sw-tools button:nth-child(3){background:#e8edff}.sw-tools ion-icon{font-size:27px;color:#0F299F}.sw-tools button:nth-child(1) ion-icon{color:#b84d00}.sw-tools button:nth-child(2) ion-icon{color:#9333EA}.sw-tools small{color:#626572}.sw-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}.sw-calendar small{padding:8px 0;color:#626572}.sw-calendar button{border:0;background:#f4f5f7;color:#222;border-radius:13px;min-height:40px;position:relative}.sw-calendar button.available{background:#e6ebff;color:#0F299F;font-weight:700}.sw-calendar button.chosen{background:#0F299F;color:white}.sw-calendar i{position:absolute;bottom:4px;left:calc(50% - 2px);width:4px;height:4px;background:#F97316;border-radius:50%}.sw-times{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sw-times div{display:grid;gap:6px;background:#f4f5f7;border-radius:14px;padding:12px}.sw-alert{text-align:left;width:100%;color:#000}.student-tabs ion-tab-bar{max-width:620px;width:calc(100% - 24px);align-self:center}.student-tabs ion-tab-button{font-family:Outfit,system-ui,sans-serif}.student-home{padding-top:16px!important}
+@media(max-width:360px){.sw-hero{padding:16px}.sw-ring{width:70px;height:70px}.sw-ring strong{width:56px;height:56px}.sw-switch button{padding:10px 6px}}
+.sw-pass{text-align:center;justify-items:center;border-top:7px solid #9333EA}.sw-pass .vits-qr{background:white;padding:12px;border:1px dashed #c5c9dc;border-radius:18px}.sw-pass .vits-bar{width:100%}.sw-qr-page{padding:20px 16px}.sw-qr-page>div>small{color:#0F299F;letter-spacing:1px;font-weight:600}
+/* VITS student experience: editorial welcome, floating dock and distinct task surfaces. */
+:root{--ion-font-family:Outfit,system-ui,sans-serif;--ion-color-primary:#0F299F}
+.welcome-shell{min-height:100%;max-width:1100px;margin:auto;display:grid;grid-template-columns:1fr;align-items:stretch;padding:18px;gap:18px;font-family:var(--ion-font-family)}
+.welcome-art{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(145deg,#e7ecff 0%,#fff 55%,#f3e7ff 100%);border-radius:36px;min-height:330px;display:grid;place-items:center;padding:30px;text-align:center}
+.welcome-brand{position:relative;z-index:1;display:grid;justify-items:center;gap:12px}.welcome-brand span,.detail-intro span,.sw-welcome small,.pass-label{font-size:11px;letter-spacing:1.7px;font-weight:700;color:#0F299F}.welcome-brand img{width:min(90%,310px);aspect-ratio:2/1;object-fit:contain;mix-blend-mode:multiply;animation:vits-float 5s ease-in-out infinite}.welcome-brand h1{font-size:clamp(30px,5vw,54px);line-height:1;letter-spacing:-1.8px;margin:0;color:#000}.welcome-brand p{margin:0;color:#555a69}.welcome-orbit{position:absolute;border-radius:50%;z-index:-1;opacity:.75;filter:blur(2px)}.orbit-one{width:220px;height:220px;background:#F97316;right:-140px;top:-70px}.orbit-two{width:200px;height:200px;background:#9333EA;left:-130px;bottom:-100px}.welcome-form{background:white;border-radius:30px;padding:clamp(20px,5vw,44px);display:grid;align-content:center;gap:16px;box-shadow:0 16px 45px #0f299f0b}.welcome-form h1,.welcome-form p{margin:0}.welcome-toggle{justify-self:end;background:none;color:#0F299F;font:inherit;padding:6px}.welcome-foot{font-size:12px;text-align:center;color:#626572}.unlock-brand{width:210px;max-width:80%;mix-blend-mode:multiply}.unlock-shell{max-width:440px;margin:auto}
+.student-tabs ion-tab-bar{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);margin:0;width:min(94%,520px);height:74px;z-index:100;border-radius:28px;padding:6px 9px;box-shadow:0 12px 36px #17234d26;border:1px solid #e4e7f0;overflow:visible}.student-tabs ion-tab-button{border-radius:20px;min-width:0;transition:background .2s,transform .2s;--padding-start:0;--padding-end:0}.student-tabs ion-tab-button ion-label{font-size:10px}.student-tabs ion-tab-button.tab-selected:not(.vits-tab-center){background:#edf0ff}.student-tabs ion-tab-button.vits-tab-center{border-radius:50%;max-width:62px;height:62px;align-self:center;box-shadow:0 6px 16px #0f299f40}.student-tabs ion-content{--padding-bottom:110px}.student-tabs .vits-page{padding-bottom:110px!important}
+.student-workspace{max-width:720px;gap:20px}.sw-brand{width:115px;height:58px;object-fit:contain;mix-blend-mode:multiply}.sw-top-spacer{flex:1}.sw-welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:130px;padding:20px 4px}.sw-welcome h1{font-size:clamp(28px,5vw,42px);margin:8px 0}.sw-welcome-art{width:88px;height:88px;flex:none;position:relative;background:#eee8ff;border-radius:30px;display:grid;place-items:center;transform:rotate(-9deg)}.sw-welcome-art ion-icon{font-size:48px;color:#9333EA}.sw-welcome-art i{position:absolute;width:20px;height:20px;background:#F97316;border-radius:50%;right:-4px;top:-4px}.sw-hero{position:relative;isolation:isolate;background:linear-gradient(125deg,#0F299F,#263fc2);box-shadow:0 14px 28px #0f299f24}.sw-hero:before{content:'';position:absolute;right:-45px;top:-80px;width:240px;height:240px;border:1px solid #ffffff38;border-radius:50%;z-index:-1;box-shadow:0 0 0 28px #ffffff0a,0 0 0 56px #ffffff08}.sw-ring{box-shadow:0 0 0 8px #ffffff0d}.sw-ticket{position:relative;border-left:5px solid #0F299F;box-shadow:0 9px 24px #18234d0b}.sw-ticket:after{content:'';position:absolute;right:12px;top:12px;width:6px;height:6px;border-radius:50%;background:#F97316}.sw-tools button{min-height:128px;position:relative;overflow:hidden;isolation:isolate}.sw-tools button:after{content:'↗';position:absolute;right:14px;top:14px;color:#0F299F;font-size:20px}.sw-tools button:before{content:'';position:absolute;right:-30px;bottom:-45px;width:100px;height:100px;border:1px solid #0f299f15;border-radius:50%;z-index:-1}.sw-pending{display:flex;align-items:center;gap:12px;background:#fff0e5;border:0;border-radius:20px;padding:16px;color:#572700;text-align:left}.sw-pending span{display:grid;gap:3px;flex:1}.sw-pending ion-icon{font-size:23px}.sw-alert{border-left:4px solid #9333EA}.sw-sheet,.sw-empty{box-shadow:0 6px 22px #18234d08}.sw-empty{background:linear-gradient(135deg,#fff,#f1edff)}
+.student-detail{max-width:720px;margin:auto;display:grid;gap:16px}.detail-intro{padding:24px;border-radius:28px;background:linear-gradient(135deg,#e8edff,#fff);position:relative;overflow:hidden}.detail-intro h1{font-size:32px;letter-spacing:-1px;margin:8px 0;color:#000}.detail-intro p{margin:0;color:#555a69;max-width:420px}.student-detail.activity .detail-intro{background:linear-gradient(135deg,#fff0e5,#fff)}.student-detail.requests .detail-intro{background:linear-gradient(135deg,#f2e7ff,#fff)}.student-detail .vits-card{padding:20px;margin:0;box-shadow:0 7px 24px #18234d0a}.student-detail .vits-card strong{font-size:16px}.student-detail .vits-card .vits-row{flex-wrap:wrap;gap:10px}.student-detail .vits-cal{background:white;border-radius:26px;padding:16px;box-shadow:0 7px 24px #18234d0a}.student-detail ion-segment{background:#e9ecf5;border-radius:18px;padding:4px}.student-detail ion-segment-button{--indicator-color:#fff;--border-radius:14px;--color-checked:#0F299F;min-height:46px;text-transform:none;letter-spacing:0}.student-detail ion-input,.student-detail ion-select,.student-detail ion-textarea,.welcome-form ion-input{--border-radius:16px;--border-color:#d9deeb;--highlight-color-focused:#0F299F;--background:#fff}.student-detail.profile .vits-center-text{background:linear-gradient(145deg,#0F299F,#344bc4);color:white}.student-detail.profile .vits-center-text .vits-muted,.student-detail.profile .vits-center-text h2{color:white}.profile-links{display:grid;gap:12px}.pass-brand{width:120px;max-height:70px;object-fit:contain}.sw-pass{border:0;border-top:7px solid #0F299F;box-shadow:0 15px 40px #0f299f18;padding:25px}.sw-pass .vits-qr canvas{max-width:100%;height:auto}.sw-qr-page{max-width:520px}.student-tabs ion-toolbar{--background:#f5f5f7;--color:#000}.student-tabs ion-title{font-weight:600}.student-tabs ion-header{box-shadow:none}
+button:focus-visible,ion-button:focus-visible,ion-tab-button:focus-visible{outline:3px solid #9333EA;outline-offset:3px}.student-workspace button,.welcome-toggle,.student-detail button,.student-detail ion-button,.welcome-form ion-button{transition:transform .18s ease,box-shadow .18s ease,background .18s ease}.student-workspace button:active:not(:disabled),.welcome-toggle:active,.student-detail button:active:not(:disabled),.student-tabs ion-tab-button:active{transform:scale(.96)}
+@media(hover:hover){.sw-tools button:hover,.sw-ticket button:hover,.sw-primary:hover:not(:disabled),.sw-alert:hover,.sw-pending:hover,.student-detail ion-button:hover,.welcome-form ion-button:hover{transform:translateY(-3px);box-shadow:0 9px 22px #0f299f20}.student-tabs ion-tab-button:hover{transform:translateY(-3px)}.sw-calendar button:hover:not(:disabled){box-shadow:inset 0 0 0 2px #9333EA}}
+@keyframes vits-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}@keyframes vits-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:no-preference){.student-workspace>section,.student-workspace>article,.student-detail>*,.welcome-form,.welcome-art{animation:vits-enter .35s ease both}}@media(prefers-reduced-motion:reduce){.welcome-brand img,.student-workspace *,.student-detail *{animation:none!important;transition:none!important}}
+@media(min-width:800px){.welcome-shell{grid-template-columns:1.15fr 1fr;min-height:100vh;padding:36px;gap:24px}.welcome-art{min-height:560px}.student-workspace{padding-top:22px}.sw-tools{grid-template-columns:repeat(4,minmax(0,1fr))}.student-detail{padding-top:24px!important}}
+@media(max-width:380px){.student-tabs ion-tab-bar{width:96%;padding:4px}.student-tabs ion-tab-button ion-label{font-size:9px}.sw-welcome-art{width:64px;height:64px}.sw-welcome-art ion-icon{font-size:34px}.welcome-shell{padding:12px}.welcome-art{min-height:270px}.student-detail .vits-card{padding:14px}}
+.live-duty{color:#0F299F!important;font-weight:600;background:#e8edff;border-radius:12px;padding:8px 10px}.welcome-brand img,.sw-brand,.unlock-brand{mix-blend-mode:normal;border-radius:12px}
+/* Reference-led visual system: layered hero, asymmetric action tiles, raised dock. */
+.student-tabs ion-tab-bar,.oic-tabs ion-tab-bar{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(calc(100% - 28px),520px);height:72px;margin:0;padding:6px 10px;border-radius:30px;background:#fff;--background:#fff;box-shadow:0 12px 38px #17234d30;overflow:visible;z-index:100;border:0;isolation:isolate}
+.student-tabs ion-tab-button,.oic-tabs ion-tab-button{--color:#777b8b;--color-selected:#0F299F;--background:transparent;min-width:0;border-radius:22px;transition:transform .2s,background .2s;--padding-start:0;--padding-end:0}.student-tabs ion-tab-button ion-label,.oic-tabs ion-tab-button ion-label{font-size:10px}.student-tabs ion-tab-button.vits-tab-center,.oic-tabs ion-tab-button.vits-tab-center{--background:#0F299F;--color:#fff;--color-selected:#fff;background:#0F299F;color:white;max-width:62px;height:62px;border-radius:50%;align-self:center;transform:translateY(-23px);box-shadow:0 8px 22px #0f299f55,0 0 0 7px #f4f5fa}.oic-tabs ion-tab-button.tab-selected:not(.vits-tab-center){background:#edf0ff}.oic-tabs ion-content{--padding-bottom:110px}.oic-tabs .vits-page{padding-bottom:110px!important}.sw-switch[hidden]{display:none!important}
+.student-workspace{gap:14px}.sw-top{padding:0 5px}.sw-welcome{background:linear-gradient(135deg,#0F299F,#334dc5);border-radius:30px 30px 12px 12px;padding:24px;min-height:156px;color:#fff;overflow:hidden;position:relative}.sw-welcome h1,.sw-welcome small,.sw-welcome p{color:white}.sw-welcome-art{background:#ffffffed;transform:rotate(-6deg);width:104px;height:88px;box-shadow:0 10px 24px #0002}.sw-welcome-art img{width:92%;object-fit:contain}.sw-hero{margin-top:-22px;z-index:1;background:linear-gradient(120deg,#9333EA,#5522ad);border:4px solid #f5f5f7;border-radius:28px;min-height:158px}.sw-ring strong{background:#6527bb}.sw-tools{grid-template-columns:1fr 1fr;grid-auto-rows:minmax(90px,auto);gap:12px}.sw-tools button{min-height:100px;padding:16px;align-content:start;border:1px solid #fff;box-shadow:0 4px 16px #17234d0b}.sw-tools button:first-child{grid-row:span 2;min-height:210px;align-content:end}.sw-tools button:first-child ion-icon{font-size:64px;position:absolute;top:20px;left:16px;filter:drop-shadow(4px 8px 0 #f9731620)}.sw-tools button:last-child{grid-column:1/-1;min-height:76px;grid-template-columns:38px 1fr;align-items:center}.sw-tools button:last-child small{grid-column:2}.sw-ticket,.sw-empty{border:0;background:#fff;box-shadow:0 8px 24px #17234d0d}.sw-empty{text-align:left;justify-items:start;grid-template-columns:42px 1fr}.sw-empty p{grid-column:2}.sw-empty button{grid-column:1/-1}.oic-hero{background:linear-gradient(135deg,#0F299F,#334dc5);border-radius:30px;padding:24px;color:white;display:grid;gap:8px;margin-bottom:16px}.oic-hero img{width:120px;background:white;border-radius:12px;padding:6px}.oic-hero h1,.oic-hero p{margin:0;color:white}.oic-hero small{letter-spacing:1.4px}.vits-card{transition:box-shadow .2s,transform .2s}.vits-page ion-button{--border-radius:18px;transition:transform .2s}.vits-page ion-button:active{transform:scale(.97)}@media(hover:hover){.vits-card:hover{box-shadow:0 8px 25px #17234d14}.oic-tabs ion-tab-button:not(.vits-tab-center):hover{transform:translateY(-3px)}}@media(min-width:800px){.sw-tools{grid-template-columns:repeat(3,1fr)}.sw-tools button:last-child{grid-column:auto}.sw-tools button:first-child{grid-row:span 2}}@media(prefers-reduced-motion:reduce){.vits-card,.vits-page ion-button,.oic-tabs ion-tab-button{transition:none!important}}
+
+/* Unified authenticated mobile layout; login remains unchanged. */
+ion-app:has(ion-tabs), ion-app:has(.vits-page):not(:has(.welcome-shell)) {
+ --vits-bg:#f5f6fa; --vits-bg-gradient:#f5f6fa; --vits-surface:#1c1e27; --vits-text:#f7f8ff; --vits-ink:#f7f8ff; --vits-muted:#aeb5c8; --vits-border:#303544; --vits-soft-ink:#303544; --ion-text-color:#f7f8ff; --ion-background-color:#f5f6fa; --ion-item-background:#1c1e27; --ion-color-primary:#5276ff; color:#f7f8ff;
+}
+ion-app:has(ion-tabs) ion-content, ion-app:has(.vits-page):not(:has(.welcome-shell)) ion-content {--background:#f5f6fa;--color:#f7f8ff;--padding-top:0;--padding-bottom:0;}
+ion-app:has(ion-tabs) ion-toolbar, ion-app:has(.vits-page):not(:has(.welcome-shell)) ion-toolbar {--background:#f5f6fa;--color:#f7f8ff;--border-width:0;}
+ion-content[fullscreen] {--offset-top:0px!important;}
+.vits-page,.student-detail,.student-home,.sw-qr-page {width:100%;max-width:540px!important;box-sizing:border-box;padding:18px 18px 120px!important;margin:0 auto!important;}
+.student-workspace {width:100%;max-width:100%;min-width:0;padding:0;color:#f7f8ff;gap:16px;}
+.student-home > .student-workspace {padding:0!important;}
+.vits-page > *, .student-workspace > * {min-width:0;max-width:100%;}
+.vits-page .vits-cal {width:100%;max-width:none;box-sizing:border-box;}
+.vits-page .vits-card,.vits-page .vits-cal,.vits-page .vits-batch-card,.vits-page .sw-sheet,.vits-page .sw-ticket,.vits-page .sw-empty {background:linear-gradient(145deg,#242631,#191b23);color:#f7f8ff;border:1px solid #343849;border-radius:24px;box-shadow:0 8px 24px #0003;}
+.vits-page .detail-intro {background:radial-gradient(ellipse at top right,#354bb9 0%,transparent 65%),#20253e!important;color:#fff;}
+.vits-page .detail-intro h1,.vits-page .detail-intro p,.vits-page .detail-intro span,.student-workspace p,.sw-muted,.sw-tools small {color:#c2c9dc;}
+.vits-page .detail-intro h1 {color:#fff;}
+.sw-welcome,.sw-hero,.oic-hero {background:radial-gradient(ellipse at 100% 0,#526fff,transparent 75%),linear-gradient(145deg,#0F299F,#19245e);box-shadow:0 10px 34px #315bff30;border:1px solid #5369d8;border-radius:26px;}
+.sw-welcome-art,.sw-brand {background:#fff;border-radius:14px;mix-blend-mode:normal;object-fit:contain;}
+.sw-round,.sw-switch,.sw-times div,.sw-date {background:#272b38;color:#e9edff;}
+.sw-switch button {color:#bfc6d9;}.sw-switch button.active {background:#354cba;color:#fff;}
+.sw-title button,.sw-ticket small,.sw-top small {color:#91a7ff;}
+.sw-tools {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px;}
+.sw-tools button,.sw-tools button:first-child,.sw-tools button:last-child {grid-column:auto!important;grid-row:auto!important;display:flex!important;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-height:145px;padding:16px;background:linear-gradient(145deg,#282b38,#1b1d25);color:#fff;border:1px solid #383d50;gap:6px;}
+.sw-tools button:first-child {background:linear-gradient(145deg,#0F299F,#416bff);box-shadow:0 8px 25px #315bff40;}
+.sw-tools button ion-icon,.sw-tools button:first-child ion-icon {position:static;font-size:34px;color:#a9baff;filter:none;margin-bottom:auto;}
+.sw-tools button:after {color:#b9c7ff;}.sw-tools button:last-child small {grid-column:auto;}
+.sw-primary {background:linear-gradient(135deg,#0F299F,#426cff);box-shadow:0 5px 18px #315bff40;}.sw-outline {background:#303952;color:#dce5ff;}
+.sw-calendar button,.vits-cal-day {background:#282b38;color:#f7f8ff;border-color:#3b4051;min-width:0;}.sw-calendar button.chosen,.vits-cal-day.selected {background:#0F299F;color:white;}.sw-calendar button.available {background:#263d65;color:#c8d9ff;}
+.vits-page .vits-qr,.sw-pass .vits-qr {display:block!important;grid-template-columns:none!important;grid-template-rows:none!important;width:min(100%,290px)!important;height:auto!important;aspect-ratio:1;box-sizing:border-box;padding:12px;background:#fff;border:0;border-radius:18px;box-shadow:0 0 30px #5276ff45;}
+.vits-page .vits-qr canvas,.sw-pass .vits-qr canvas {display:block!important;width:100%!important;height:auto!important;aspect-ratio:1;max-width:100%;}
+.pass-brand {background:#fff;border-radius:12px;padding:5px;}.pass-label {color:#9aafff;}.sw-pass {justify-items:center;text-align:center;}.sw-pass .vits-bar {background:#353b4e;}
+.student-tabs ion-tab-bar,.oic-tabs ion-tab-bar {width:min(calc(100% - 28px),510px);background:#20232deb;--background:#20232d;border:1px solid #41475c;box-shadow:0 12px 36px #0009;backdrop-filter:blur(18px);height:68px;}
+.student-tabs ion-tab-button,.oic-tabs ion-tab-button {--color:#aeb5c8;--color-selected:#a7baff;}.student-tabs ion-tab-button.tab-selected:not(.vits-tab-center),.oic-tabs ion-tab-button.tab-selected:not(.vits-tab-center) {background:#303a59;}.student-tabs ion-tab-button.vits-tab-center,.oic-tabs ion-tab-button.vits-tab-center {background:#315bff;--background:#315bff;box-shadow:0 0 24px #5276ff88,0 0 0 5px #f5f6fa;transform:translateY(-16px);}
+.vits-page ion-input,.vits-page ion-textarea,.vits-page ion-select {--background:#141720!important;--color:#f7f8ff;--border-color:#41475c!important;--highlight-color-focused:#7895ff;}.vits-page ion-segment {background:#242735;border-radius:15px;}.vits-page ion-segment-button {--color:#bfc6d9;--color-checked:#fff;--indicator-color:#354cba;min-width:0;letter-spacing:0;}
+.vits-page .vits-student-row,.vits-page .vits-batch-head {background:transparent;color:#f7f8ff;border-color:#343849;}.vits-page .vits-muted {color:#aeb5c8;}.vits-page .student-note textarea {background:#141720;color:white;border-color:#41475c;}
+@media(hover:hover){.vits-page .vits-card:hover,.sw-tools button:hover,.sw-sheet:hover {border-color:#627dff;box-shadow:0 8px 26px #315bff25;transform:translateY(-2px);}}
+@media(prefers-reduced-motion:no-preference){.vits-page > *, .student-workspace > * {animation:vits-enter .25s ease both;}.vits-page button,.vits-page .vits-card,.sw-sheet {transition:transform .18s,box-shadow .18s,border-color .18s;}.vits-page button:active {transform:scale(.97);}}
+@media(max-width:380px){.vits-page,.student-detail,.student-home,.sw-qr-page{padding-inline:12px!important;}.sw-tools button{padding:12px;}.student-tabs ion-tab-button ion-label,.oic-tabs ion-tab-button ion-label{font-size:9px;}}
+
+/* Explicit light theme, shared across student and OIC. */
+html ion-app {--vits-bg:#f5f6fa;--vits-bg-gradient:#f5f6fa;--vits-surface:#fff;--vits-text:#171b2b;--vits-ink:#171b2b;--vits-muted:#626b80;--vits-border:#e0e5ef;--ion-text-color:#171b2b;--ion-background-color:#f5f6fa;--ion-item-background:#fff;--ion-color-primary:#0F299F;color:#171b2b}
+html ion-app ion-content,html ion-app ion-toolbar{--background:#f5f6fa;--color:#171b2b}
+html :is(.student-workspace,.vits-page .vits-card,.vits-page .vits-cal,.vits-page .vits-batch-card,.sw-sheet,.sw-ticket,.sw-empty,.sw-round,.sw-times div,.sw-date,.sw-tools button,.sw-calendar button,.vits-cal-day,.vits-page .vits-student-row,.vits-page .vits-batch-head){background:#fff;color:#171b2b;border-color:#e0e5ef;box-shadow:0 4px 18px #17234d0a}
+html :is(.student-workspace p,.sw-muted,.sw-tools small,.vits-page .vits-muted){color:#626b80}
+html :is(.sw-hero,.sw-welcome,.oic-hero) p{color:#fff}
+html :is(.sw-switch,.sw-outline){background:#e9edff;color:#0F299F}
+html .sw-switch button{color:#414b66}html .sw-switch button.active{background:#fff;color:#0F299F}
+html :is(.sw-title button,.sw-ticket small,.sw-top small,.sw-tools button ion-icon){color:#0F299F}
+html :is(.student-tabs,.oic-tabs) ion-tab-bar{background:#fff;--background:#fff;border-color:#e0e5ef;box-shadow:0 8px 28px #17234d20}
+html :is(.student-tabs,.oic-tabs) ion-tab-button{--color:#626b80;--color-selected:#0F299F}
+html :is(.student-tabs,.oic-tabs) ion-tab-button.vits-tab-center{--color:#fff;--color-selected:#fff;box-shadow:0 8px 22px #0f299f55,0 0 0 5px #f5f6fa}
+html :is(.student-tabs,.oic-tabs) ion-tab-button.tab-selected:not(.vits-tab-center){background:#e9edff}
+html .vits-page :is(ion-input,ion-textarea,ion-select){--background:#fff!important;--color:#171b2b;--border-color:#dce0e8!important}
+html .vits-page ion-segment{background:#e9edff}html .vits-page ion-segment-button{--color:#414b66;--color-checked:#0F299F;--indicator-color:#fff}
+html .sw-calendar button.chosen,html .vits-cal-day.selected{background:#0F299F;color:#fff}
+html .student-note textarea{background:#fff;color:#171b2b;border-color:#dce0e8}
+/* Dashboard correction: no duplicate toolbar, no opaque logo tile, consistent contrast. */
+.student-home {padding-top: max(20px, env(safe-area-inset-top)) !important;}
+.sw-top {min-height:58px;padding:0 2px;}
+.sw-brand,.sw-brand-dark,.pass-brand,.oic-hero img,.welcome-brand img,.unlock-brand {background:transparent!important;mix-blend-mode:normal!important;border:0!important;box-shadow:none!important;padding:0!important;}
+.sw-top .sw-brand {display:none;width:112px;height:56px;object-fit:contain;}
+.sw-top .sw-brand-dark {display:block;}
+html .sw-top .sw-brand {display:block;}
+html .sw-top .sw-brand-dark {display:none;}
+.sw-welcome {min-height:124px;padding:20px;border-radius:24px;}
+.sw-welcome-art {background:#ffffff18!important;box-shadow:none;transform:rotate(-8deg);width:72px;height:72px;}
+.sw-welcome-art ion-icon {color:white;font-size:38px;}
+.sw-hero {margin-top:0;min-height:150px;}
+.sw-tools button:nth-child(2) {background:linear-gradient(145deg,#34234c,#241b34);color:#fff;border-color:#614584;}
+.sw-tools button:nth-child(3) {background:linear-gradient(145deg,#3b2b21,#29221e);color:#fff;border-color:#72503b;}
+.sw-tools button:nth-child(2) ion-icon {color:#d3a6ff;}
+.sw-tools button:nth-child(3) ion-icon {color:#ffb77d;}
+.sw-tools button small {color:#d2d6e4!important;}
+.sw-tools button {min-height:136px!important;transition:transform .18s ease,box-shadow .18s ease;}
+.sw-tools button:active,.sw-round:active,.sw-primary:active {transform:scale(.96);}
+.sw-tools button:focus-visible,.sw-round:focus-visible,.sw-primary:focus-visible {outline:3px solid #F97316;outline-offset:3px;}
+html .student-workspace {background:transparent;box-shadow:none;}
+html .sw-tools button:nth-child(2) {background:#f1e8ff;color:#39205d;border-color:#e1d2f6;}
+html .sw-tools button:nth-child(3) {background:#fff0e4;color:#643718;border-color:#f4d9c4;}
+html .sw-tools button small {color:#525b70!important;}
+html .sw-tools button:first-child {background:#0F299F;color:white;}
+html .sw-tools button:first-child small,html .sw-tools button:first-child ion-icon {color:#e2e8ff!important;}
+@media(max-width:380px){.sw-welcome-art{width:54px;height:54px}.sw-tools button{min-height:120px!important;padding:12px!important}}
+
+app-scan .vits-camera { position: relative; overflow: hidden; min-height: 320px; border-radius: 24px; background: #111827; color: white; }
+app-scan .vits-camera-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+app-scan .vits-camera-overlay { position: relative; min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: white; }
+app-scan .vits-frame { width: min(65%, 220px); aspect-ratio: 1; border: 3px solid #fff; border-radius: 20px; box-shadow: 0 0 0 200px #0003; }
+
+/* Calendar: status is part of each date, with independent selection outline. */
+.calendar-redesign {padding:14px!important;min-width:0;--cal-neutral:#292d39;--cal-ink:#c4cbdc;--cal-open:#123d35;--cal-open-ink:#8cf0c3;--cal-limited:#49341d;--cal-limited-ink:#ffd49b;--cal-full:#482735;--cal-full-ink:#ffb4c4;--cal-booked:#33265c;--cal-booked-ink:#e0caff;}
+html .calendar-redesign {--cal-neutral:#eef0f5;--cal-ink:#626b80;--cal-open:#d9f6e8;--cal-open-ink:#126044;--cal-limited:#fff0d7;--cal-limited-ink:#895000;--cal-full:#ffe3e9;--cal-full-ink:#9b2547;--cal-booked:#eee4ff;--cal-booked-ink:#5830a3;}
+.calendar-redesign :is(.vits-cal-grid,.sw-calendar){display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:5px!important;width:100%;}
+.calendar-redesign :is(.vits-cal-header,.sw-title){display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.calendar-redesign .sw-title button{font-size:28px;width:44px;height:44px;border-radius:14px;background:var(--cal-neutral);}
+.calendar-redesign :is(.vits-cal-dow,.sw-calendar > small){text-align:center;font-size:11px;font-weight:600;padding:8px 0;color:var(--cal-ink);}
+.calendar-redesign :is(button.vits-cal-day,.sw-calendar button){display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%!important;min-width:0!important;min-height:62px!important;height:auto!important;aspect-ratio:auto!important;padding:5px 0!important;border:1px solid transparent!important;border-radius:12px!important;background:var(--cal-neutral)!important;color:var(--cal-ink)!important;box-shadow:none!important;position:relative;}
+.calendar-redesign button strong{font-size:17px;line-height:1;}.calendar-redesign button small{font-size:clamp(8px,2.2vw,11px);line-height:1.1;font-weight:600;padding:0!important;color:inherit!important;white-space:nowrap;}
+.calendar-redesign button.day-free{background:var(--cal-open)!important;color:var(--cal-open-ink)!important;}.calendar-redesign button.day-incomplete{background:var(--cal-limited)!important;color:var(--cal-limited-ink)!important;}.calendar-redesign button.day-full{background:var(--cal-full)!important;color:var(--cal-full-ink)!important;}.calendar-redesign button.confirmed{background:var(--cal-booked)!important;color:var(--cal-booked-ink)!important;}
+.calendar-redesign button:is(.selected,.chosen){outline:2px solid #5276ff!important;outline-offset:1px;}.calendar-redesign button:disabled{opacity:.48!important;cursor:default;}.calendar-redesign button:focus-visible{outline:2px solid #5276ff;outline-offset:1px;}.calendar-redesign button:active:not(:disabled){transform:scale(.94);}.calendar-redesign button::after,.calendar-redesign button::before{display:none!important;}
+@media(max-width:380px){.calendar-redesign{padding:9px!important;}.calendar-redesign :is(.vits-cal-grid,.sw-calendar){gap:3px!important;}.calendar-redesign :is(button.vits-cal-day,.sw-calendar button){min-height:56px!important;border-radius:9px!important;}}
+/* Interaction layer: actual contextual sheets, live capacity and actionable workspace. */
+.interaction-backdrop{position:fixed;inset:0;background:#080b18a6;z-index:900;animation:vitsFade .18s ease both;backdrop-filter:blur(4px)}
+.interaction-sheet{position:fixed;z-index:901;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,540px);max-height:82dvh;overflow:auto;box-sizing:border-box;padding:14px 22px calc(32px + env(safe-area-inset-bottom));border-radius:30px 30px 0 0;background:#ffffff;color:#171b2b;box-shadow:0 -12px 60px #0005;animation:vitsSheet .28s cubic-bezier(.2,.8,.2,1) both;overscroll-behavior:contain}
+html .interaction-sheet{background:#fff;color:#171b2b}.sheet-handle{height:5px;width:40px;border-radius:8px;background:#8992a5;margin:0 auto 20px}.capacity-meter{height:10px;background:#8b96b340;border-radius:20px;overflow:hidden;margin:12px 0}.capacity-meter i{display:block;height:100%;background:#526dff;border-radius:20px;transition:width .4s ease}.workspace-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.workspace-metrics button,.slot-grid button{border:1px solid #8992a550;background:#8992a515;color:inherit;border-radius:16px;padding:14px 4px;display:grid;gap:5px;justify-items:center;transition:transform .15s,background .2s}.workspace-metrics strong{font-size:26px}.workspace-metrics .metric-selected{background:#0f299f;color:white}.slot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.slot-grid button{background:#137e4f22;color:#48c88a}.slot-grid button.occupied{background:#f9731622;color:#fb923c}html .slot-grid button{color:#126044}html .slot-grid button.occupied{color:#985016}.workspace-metrics button:active,.slot-grid button:active{transform:scale(.94)}.alert-preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.interaction-reveal{animation:vitsFade .25s ease}.sw-brand{mix-blend-mode:normal!important}@keyframes vitsFade{from{opacity:0}to{opacity:1}}@keyframes vitsSheet{from{opacity:0;transform:translate(-50%,100%)}to{opacity:1;transform:translate(-50%,0)}}@media(prefers-reduced-motion:reduce){.interaction-sheet,.interaction-backdrop,.interaction-reveal{animation:none!important}}
+
+/* Light-only workspace */
+html {color-scheme:light;}
+html ion-app {--vits-soft-ink:#e9edff;--ion-color-step-50:#f5f6fa;}
+html ion-app ion-toolbar {--background:#fff;--color:#171b2b;}
+html .vits-page .detail-intro {background:#e9edff!important;color:#0F299F!important;}
+html .vits-page .detail-intro :is(h1,p,span) {color:#0F299F;}
+html .sw-tools button:nth-child(2) ion-icon {color:#9333EA;}
+html .sw-tools button:nth-child(3) ion-icon {color:#F97316;}
+
+/* Single light visual system, independent of saved theme or OS preference. */
+html, body, app-root, ion-app, ion-tabs, ion-router-outlet {color-scheme:light; background:#f5f6fa!important;}
+html ion-app {--ion-background-color:#f5f6fa;--ion-text-color:#171b2b;--vits-bg:#f5f6fa;--vits-bg-gradient:#f5f6fa;}
+html ion-app ion-content {--background:#f5f6fa!important;--color:#171b2b;}
+html .vits-page,html .student-home,html .student-detail,html .sw-qr-page {box-sizing:border-box!important;width:100%!important;max-width:540px!important;padding:16px 18px 116px!important;margin:0 auto!important;background:transparent!important;}
+html .vits-page .student-workspace:not(.vits-page) {width:100%;max-width:100%;box-sizing:border-box;padding:0;gap:16px;background:transparent;}
+html .sw-top {padding:0 2px;min-height:58px;}
+html .sw-welcome {background:#fff!important;color:#171b2b!important;border:1px solid #e0e5ef;box-shadow:none;border-radius:22px;}
+html .sw-welcome h1 {color:#171b2b!important;} html .sw-welcome small {color:#0F299F!important;} html .sw-welcome p {color:#626b80!important;}
+html .sw-welcome-art {background:#e9edff!important;} html .sw-welcome-art ion-icon {color:#0F299F!important;}
+html .sw-hero,html .oic-hero {background:#0F299F!important;color:white!important;border:0;box-shadow:none;border-radius:22px;}
+html .sw-hero p,html .oic-hero p,html .sw-hero small {color:#e9edff!important;}
+html .sw-ring strong {background:#0F299F!important;}
+html .sw-primary {background:#0F299F!important;box-shadow:none;}
+html .sw-ticket,html .sw-sheet,html .sw-empty,html .vits-page .vits-card {border-radius:22px;box-shadow:none!important;}
+html .sw-tools button,html .sw-tools button:first-child,html .sw-tools button:last-child {background:#fff!important;color:#171b2b!important;border:1px solid #e0e5ef!important;box-shadow:none!important;border-radius:22px;min-height:120px!important;}
+html .sw-tools button small,html .sw-tools button:first-child small {color:#626b80!important;}
+html .sw-tools button ion-icon,html .sw-tools button:first-child ion-icon {color:#0F299F!important;background:#e9edff;border-radius:12px;padding:8px;box-sizing:content-box;font-size:24px;}
+html .sw-tools button:nth-child(2) ion-icon {color:#9333EA!important;background:#f3e8ff;} html .sw-tools button:nth-child(3) ion-icon {color:#b84d00!important;background:#fff0e4;}
+html :is(.student-tabs,.oic-tabs) ion-tab-bar {box-sizing:border-box!important;width:calc(100% - 32px)!important;max-width:504px!important;left:50%;margin:0!important;padding:6px!important;bottom:max(12px,env(safe-area-inset-bottom));height:72px;}
+html :is(.student-tabs,.oic-tabs) ion-tab-button:not(.vits-tab-center) ion-icon {color:#626b80!important;} html :is(.student-tabs,.oic-tabs) ion-tab-button.tab-selected:not(.vits-tab-center) ion-icon {color:#0F299F!important;}
+html :is(.student-tabs,.oic-tabs) ion-tab-button.vits-tab-center {background:#0F299F!important;--background:#0F299F;box-shadow:0 4px 12px #0f299f30!important;}
+html .sw-date {background:#e9edff!important;color:#0F299F!important;}
+html .new-space {background:#f5f6fa!important;color:#171b2b!important;}
+@media(max-width:380px){html .vits-page,html .student-home,html .student-detail,html .sw-qr-page{padding-inline:12px!important;}}
+
+/* Shared authenticated page frame, including standalone QR and operations. */
+html ion-app ion-content :is(main.vits-page,main.student-workspace,main.sw-qr-page,.student-detail,.student-home) {width:100%!important;max-width:540px!important;margin-inline:auto!important;padding:18px 18px 120px!important;box-sizing:border-box!important;color:#171b2b;}
+html ion-app ion-header ion-toolbar {--background:#fff!important;--color:#171b2b!important;}
+html ion-app ion-header ion-title {color:#171b2b!important;}
+html ion-app .sw-qr-page .sw-pass {width:100%;box-sizing:border-box;justify-items:center;text-align:center;padding:24px 16px;border:1px solid #e0e5ef;background:#fff;}
+html ion-app .sw-qr-page .pass-label {color:#0F299F;}
+html ion-app .sw-qr-page .vits-qr {width:min(100%,280px);box-sizing:border-box;margin:4px auto;padding:12px;background:white;box-shadow:none;}
+html ion-app .sw-qr-page .vits-qr canvas {display:block;width:100%;height:auto;aspect-ratio:1;}
+html ion-app .sw-qr-page .vits-bar {width:100%;background:#e0e5ef;}
+html ion-app .sw-qr-page > div:first-child {display:grid;gap:6px;}
+html ion-app .sw-qr-page > div:first-child small {color:#0F299F;font-weight:600;}
+@media(max-width:380px){html ion-app ion-content :is(main.vits-page,main.student-workspace,main.sw-qr-page,.student-detail,.student-home){padding-inline:12px!important;}}
+html ion-app ion-content ion-header.vits-scroll-header ion-toolbar {--background:transparent!important;--min-height:52px;}
+

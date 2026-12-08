@@ -250,8 +250,8 @@ describe('Mobile Offline Persistence, Transaction Rollback & Cache-First UI (Pha
 
     const homeFixture = TestBed.createComponent(HomePage);
     homeFixture.detectChanges();
-    expect(homeFixture.nativeElement.textContent).toContain('Maria Santos');
-    expect(homeFixture.nativeElement.textContent).toContain('You are ON DUTY');
+    expect(homeFixture.nativeElement.textContent).toContain('Hello, Maria.');
+    expect(homeFixture.nativeElement.textContent).toContain('ON DUTY');
     expect(homeFixture.nativeElement.textContent).toContain('Offline mode');
 
     const tasksFixture = TestBed.createComponent(TasksPage);

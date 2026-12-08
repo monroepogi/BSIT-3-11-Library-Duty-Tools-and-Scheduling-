@@ -10,6 +10,7 @@ import {
   IonInput,
   IonTitle,
   IonToolbar,
+  NavController,
 } from '@ionic/angular';
 import { AuthService } from '../../../core/auth.service';
 import { OutboxRepository } from '../../../core/db/repositories';
@@ -36,11 +37,24 @@ export class ProfilePage {
   readonly auth = inject(AuthService);
   readonly sync = inject(SyncService);
   readonly outbox = inject(OutboxRepository);
+  private readonly nav = inject(NavController);
 
   pinInput = '';
 
+  validPin(): boolean {
+    return /^\d{4,6}$/.test(this.pinInput.trim());
+  }
+
+  openMessages(): void {
+    void this.nav.navigateForward('/messages');
+  }
+
+  openRequests(): void {
+    void this.nav.navigateForward('/student/requests');
+  }
+
   async savePin(): Promise<void> {
-    if (this.pinInput.trim().length < 4) return;
+    if (!this.validPin()) return;
     await this.auth.setupOfflinePin(this.pinInput);
     this.pinInput = '';
   }

@@ -1,13 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonContent, IonIcon, IonInput, NavController } from '@ionic/angular';
+import { IonButton, IonContent, IonInput, NavController } from '@ionic/angular';
 import { AuthService } from '../../core/auth.service';
 
 @Component({
   selector: 'app-unlock',
   templateUrl: './unlock.page.html',
   standalone: true,
-  imports: [FormsModule, IonContent, IonButton, IonIcon, IonInput],
+  imports: [FormsModule, IonContent, IonButton, IonInput],
 })
 export class UnlockPage implements OnInit {
   readonly auth = inject(AuthService);

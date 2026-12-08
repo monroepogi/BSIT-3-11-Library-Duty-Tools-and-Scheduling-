@@ -1,37 +1,56 @@
 <ion-content [fullscreen]="true">
-  <div class="vits-page vits-stack vits-center">
-    <img class="vits-logo-img" src="vits-logo.png" alt="VITS Library Scheduling System" />
-    <h1 class="vits-heading">VITS</h1>
+  <main class="welcome-shell">
+    <section class="welcome-art">
+      <div class="welcome-orbit orbit-one"></div>
+      <div class="welcome-orbit orbit-two"></div>
+      <div class="welcome-brand">
+        <span>PLV CEIT LIBRARY</span>
+        <img src="vits-logo.png" alt="VITS"/>
+        <h1>Make time<br/>for what matters.</h1>
+        <p>Schedule, serve, and track your library duty.</p>
+      </div>
+    </section>
 
-    @if (auth.sessionMessage()) {
-      <div class="vits-banner offline" role="status">{{ auth.sessionMessage() }}</div>
-    }
+    <section class="welcome-form">
+      <h1 class="vits-heading">Welcome back</h1>
+      <p class="vits-muted">Sign in to your PLV CEIT Library duty account.</p>
 
-    @if (error()) {
-      <div class="vits-banner bad" role="alert">{{ error() }}</div>
-    }
+      @if (auth.sessionMessage()) {
+        <div class="vits-banner offline" role="status">{{ auth.sessionMessage() }}</div>
+      }
 
-    <ion-input
-      label="University Email"
-      label-placement="floating"
-      fill="outline"
-      type="email"
-      [(ngModel)]="email"
-      placeholder="student@university.edu"
-    ></ion-input>
+      @if (error()) {
+        <div class="vits-banner bad" role="alert">{{ error() }}</div>
+      }
 
-    <ion-input
-      label="Password"
-      label-placement="floating"
-      fill="outline"
-      type="password"
-      [(ngModel)]="password"
-      (keyup.enter)="signIn()"
-    ></ion-input>
+      <ion-input
+        label="University Email"
+        label-placement="floating"
+        fill="outline"
+        type="email"
+        [(ngModel)]="email"
+        placeholder="student@university.edu"
+      ></ion-input>
 
-    <ion-button expand="block" size="large" [disabled]="loading() || !email.trim() || !password" (click)="signIn()">
-      <ion-icon slot="start" name="shield-checkmark-outline"></ion-icon>
-      {{ loading() ? 'Signing in...' : 'Sign in' }}
-    </ion-button>
-  </div>
+      <ion-input
+        label="Password"
+        label-placement="floating"
+        fill="outline"
+        [type]="showPassword ? 'text' : 'password'"
+        [(ngModel)]="password"
+        (keyup.enter)="signIn()"
+      ></ion-input>
+
+      <button class="welcome-toggle" type="button" (click)="showPassword = !showPassword">
+        {{ showPassword ? 'Hide password' : 'Show password' }}
+      </button>
+
+      <ion-button expand="block" size="large" [disabled]="loading() || !email.trim() || !password" (click)="signIn()">
+        <ion-icon slot="start" name="shield-checkmark-outline"></ion-icon>
+        {{ loading() ? 'Signing in...' : 'Sign in' }}
+      </ion-button>
+
+      <p class="welcome-foot">VITS Library Scheduling &amp; Duty Tools · v2.0</p>
+    </section>
+  </main>
 </ion-content>

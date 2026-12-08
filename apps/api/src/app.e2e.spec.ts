@@ -1182,4 +1182,51 @@ describe('VITS API E2E (Phases 3–5: Identity, Trust, Sync, Roster & Tasks)', (
       store.shifts.shift();
     }
   });
+
+  it('Messages: persists messages in store, hides student peers from contacts, and enforces permissions', async () => {
+    const stuAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'student@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+    const oicAuth = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .set('X-Client-Id', 'mobile')
+        .send({ email: 'oic@university.edu', password: DEMO_API_PASSWORD })
+        .expect(200)
+    ).body as AuthTokensResponseDto;
+
+    const stuList = await request(app.getHttpServer())
+      .get('/v1/messages')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .expect(200);
+    const contacts = stuList.body.contacts as Array<{ id: string; role: string }>;
+    expect(contacts.some((c) => c.role === 'oic')).toBe(true);
+    expect(contacts.some((c) => c.role === 'student')).toBe(false);
+
+    // Student cannot message another student
+    await request(app.getHttpServer())
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ to: 'usr-student-liam', text: 'Hi Liam' })
+      .expect(403);
+
+    // Student sends a message to OIC -> OIC sees it
+    const sendRes = await request(app.getHttpServer())
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${stuAuth.accessToken}`)
+      .send({ to: 'usr-oic-carlo', text: 'Good morning OIC Carlo, arriving on time.' })
+      .expect(201);
+    expect(sendRes.body.message.to).toBe('usr-oic-carlo');
+
+    const oicList = await request(app.getHttpServer())
+      .get('/v1/messages')
+      .set('Authorization', `Bearer ${oicAuth.accessToken}`)
+      .expect(200);
+    const msgs = oicList.body.messages as Array<{ id: string; from: string; text: string }>;
+    expect(msgs.some((m) => m.id === sendRes.body.message.id && m.from === 'usr-student-maria')).toBe(true);
+  });
 });

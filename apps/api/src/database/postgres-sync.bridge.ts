@@ -22,6 +22,7 @@ import {
   type AttendanceRecord,
   type ChangeLedgerEntry,
   type DiscrepancyRecord,
+  type StoredMessageRecord,
   type StoredSessionRecord,
   type StoredUserRecord,
   type StorePersistenceHooks,
@@ -730,6 +731,14 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
             a.createdAt,
           ],
         ),
+
+      persistMessage: (m: StoredMessageRecord) =>
+        write(
+          `INSERT INTO public.messages (id, sender_user_id, recipient_user_id, body, created_at)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (id) DO NOTHING`,
+          [m.id, m.from, m.to, m.text, m.createdAt],
+        ),
     };
   }
 
@@ -790,6 +799,7 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       sessRes,
       attRes,
       chgRes,
+      msgRes,
     ] = await Promise.all([
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.semesters ORDER BY start_date ASC'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sections ORDER BY code ASC'),
@@ -808,6 +818,11 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.sessions WHERE revoked = FALSE ORDER BY created_at DESC LIMIT 200'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.attendance ORDER BY oic_ts DESC LIMIT 500'),
       this.dualDb.query<Record<string, unknown>>('SELECT * FROM public.change_ledger ORDER BY change_seq DESC LIMIT 500'),
+      this.dualDb
+        .query<Record<string, unknown>>(
+          'SELECT id, sender_user_id, recipient_user_id, body, created_at FROM public.messages ORDER BY created_at ASC LIMIT 500',
+        )
+        .catch(() => ({ rows: [] as Record<string, unknown>[] })),
     ]);
 
     const secMap = new Map<string, SectionDto>();
@@ -1175,6 +1190,18 @@ export class PostgresSyncBridge implements OnModuleInit, OnModuleDestroy {
         action: r['action'] as 'IN' | 'OUT',
         oicTs: new Date(String(r['oic_ts'])).toISOString(),
         serverReceivedAt: new Date(String(r['server_received_at'])).toISOString(),
+      })),
+    );
+
+    this.store.messages.splice(
+      0,
+      this.store.messages.length,
+      ...msgRes.rows.map((r) => ({
+        id: String(r['id']),
+        from: String(r['sender_user_id']),
+        to: String(r['recipient_user_id']),
+        text: String(r['body']),
+        createdAt: new Date(String(r['created_at'])).toISOString(),
       })),
     );
 

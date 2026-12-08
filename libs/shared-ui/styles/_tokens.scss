@@ -3,19 +3,19 @@
    (ink + electric blue/purple gradient, orange accent, soft-tone chips, rounded cards). */
 :root {
   /* Brand */
-  --vits-primary: #0C20F8;
-  --vits-primary-2: #4C36BB;
-  --vits-on-primary: #FFFFFF;
+  --vits-primary: #FFC928;
+  --vits-primary-2: #F0B91D;
+  --vits-on-primary: #202622;
   --vits-accent: #FE8C21;
   --vits-ink: #191D24;
   --vits-on-ink: #FFFFFF;
-  --vits-gradient: linear-gradient(135deg, #0C20F8, #4C36BB);
+  --vits-gradient: linear-gradient(135deg, #FFC928, #F0B91D);
 
   /* Status */
   --vits-success: #177657;
   --vits-warning: #B84D00;
   --vits-danger: #C42B2B;
-  --vits-info: #0C20F8;
+  --vits-info: #78600A;
 
   /* Soft tones (chip / icon backgrounds) */
   --vits-soft-blue: #EEF0FF;
@@ -26,8 +26,8 @@
   --vits-soft-ink: #E9ECEF;
 
   /* Surfaces */
-  --vits-bg: #F3F5F5;
-  --vits-bg-gradient: linear-gradient(160deg, #F6F8F7 25%, #EEF0FB 75%);
+  --vits-bg: #F4F5F0;
+  --vits-bg-gradient: linear-gradient(160deg, #F6F8F7 25%, #F5F2E8 75%);
   --vits-surface: #FFFFFF;
   --vits-text: #191D24;
   --vits-muted: #6F7580;
@@ -44,7 +44,7 @@
   --vits-radius-pill: 999px;
   --vits-shadow: 0 2px 8px rgba(25, 29, 36, 0.05);
   --vits-shadow-lift: 0 8px 24px rgba(25, 29, 36, 0.1);
-  --vits-shadow-brand: 0 2px 10px rgba(12, 32, 248, 0.14);
+  --vits-shadow-brand: 0 2px 10px rgba(255, 201, 40, 0.14);
 
   /* Type */
   --vits-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
@@ -55,11 +55,11 @@
   --ion-background-color: #F6F8F7;
   --ion-text-color: var(--vits-text);
   --ion-color-primary: var(--vits-primary);
-  --ion-color-primary-rgb: 12, 32, 248;
-  --ion-color-primary-contrast: #FFFFFF;
-  --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #0B1CDA;
-  --ion-color-primary-tint: #2538F9;
+  --ion-color-primary-rgb: 255, 201, 40;
+  --ion-color-primary-contrast: #202622;
+  --ion-color-primary-contrast-rgb: 32, 38, 34;
+  --ion-color-primary-shade: #E0B023;
+  --ion-color-primary-tint: #FFD34A;
   --ion-color-danger: var(--vits-danger);
   --ion-color-danger-rgb: 196, 43, 43;
   --ion-color-danger-shade: #AC2626;
@@ -217,10 +217,10 @@ ion-toggle {
 
 /* Floating dark tab bar (matches prototype bottom nav) */
 ion-tab-bar {
-  --background: var(--vits-ink);
+  --background: var(--vits-surface);
   --border: 0;
-  --color: rgba(255, 255, 255, 0.6);
-  --color-selected: var(--vits-on-ink);
+  --color: var(--vits-muted);
+  --color-selected: var(--vits-text);
   width: calc(100% - 32px);
   max-width: 520px;
   margin: 0 auto calc(var(--vits-space-3) + env(safe-area-inset-bottom, 0px));
@@ -233,8 +233,8 @@ ion-tab-bar {
 }
 
 ion-tab-button {
-  --color: rgba(255, 255, 255, 0.55);
-  --color-selected: var(--vits-on-ink);
+  --color: var(--vits-muted);
+  --color-selected: var(--vits-text);
   --background-focused: transparent;
   --ripple-color: var(--vits-accent);
   --padding-start: 2px;
@@ -258,7 +258,7 @@ ion-tab-button.tab-selected ion-icon {
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: var(--vits-space-4) var(--vits-space-4) calc(var(--vits-space-5) + 124px);
+  padding: var(--vits-space-4) var(--vits-space-4) calc(var(--vits-space-5) + 84px);
 }
 .vits-center { min-height: 85vh; justify-content: center; text-align: center; }
 .vits-center-text { text-align: center; }
@@ -599,7 +599,7 @@ ion-tab-button.tab-selected ion-icon {
 .vits-oic-scan-fab {
   position: fixed;
   right: max(16px, calc(50% - 260px));
-  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   height: 54px;
   padding: 0 18px;
@@ -910,7 +910,7 @@ ion-tab-button.vits-tab-center {
 .vits-bar { height: 6px; border-radius: 3px; background: var(--vits-soft-ink); overflow: hidden; }
 .vits-bar > span { display: block; height: 100%; background: var(--vits-gradient); transition: width 1s linear; }
 .vits-scroll-header { position: relative; box-shadow: none; }
-.vits-scroll-header ion-toolbar { --border-width: 0; }
+.vits-scroll-header ion-toolbar { --border-width: 0; --background: transparent !important; --min-height: 52px; }
 .vits-time-input {
   border: 1px solid var(--vits-border);
   border-radius: var(--vits-radius-sm);

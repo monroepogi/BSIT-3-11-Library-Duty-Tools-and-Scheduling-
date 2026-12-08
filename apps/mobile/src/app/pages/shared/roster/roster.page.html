@@ -5,7 +5,14 @@
     </ion-toolbar>
   </ion-header>
 
-  <div class="vits-page vits-stack">
+  <div class="vits-page vits-stack student-detail schedule">
+    @if (auth.role() === 'STUDENT') {
+      <section class="detail-intro">
+        <span>VITS / STUDENT</span>
+        <h1>Your schedule</h1>
+        <p>Explore your PLV CEIT Library duty calendar and confirmed shifts.</p>
+      </section>
+    }
 
     @if (auth.isOffline()) {
       <div class="vits-banner offline">
@@ -20,7 +27,7 @@
       <div class="vits-banner duty" role="status">{{ feedback() }}</div>
     }
 
-    <div class="vits-cal">
+    <div class="vits-cal calendar-redesign">
       <div class="vits-cal-header">
         <ion-button size="small" fill="outline" [disabled]="!canGoPrevMonth()" (click)="shiftRosterMonth(-1)">‹</ion-button>
         <strong>{{ rosterMonthLabel() }}</strong>
@@ -53,7 +60,8 @@
               [disabled]="cell.isSunday || cell.isPast"
               (click)="selectRosterDate(cell)"
             >
-              {{ cell.dayNum }}
+              <strong>{{ cell.dayNum }}</strong>
+              <small>{{ cell.isSunday ? 'Closed' : cell.isPast ? 'Past' : cell.confirmed ? (auth.role() === 'OIC' ? 'Duty' : 'Booked') : cell.dayClass === 'day-free' ? 'Open' : cell.dayClass === 'day-incomplete' ? 'Limited' : cell.dayClass === 'day-full' ? 'Full' : 'Closed' }}</small>
             </button>
           }
         }
@@ -109,7 +117,7 @@
           <button type="button" class="vits-student-row" (click)="open(s.id)">
             <div class="vits-avatar">{{ initials(s.userFullName) }}</div>
             <div class="vits-student-row-meta">
-              <strong>{{ auth.role() === 'OIC' ? s.userFullName : timeLabel(s.startsAt) + '–' + timeLabel(s.endsAt) }}</strong>
+              <strong>{{ auth.role() === 'OIC' ? s.userFullName : formatHHmm(timeLabel(s.startsAt)) + '–' + formatHHmm(timeLabel(s.endsAt)) }}</strong>
               <span class="vits-muted">PLV CEIT Library · {{ formatHHmm(timeLabel(s.startsAt)) }}–{{ formatHHmm(timeLabel(s.endsAt)) }}</span>
             </div>
             <span [class]="'vits-chip ' + chip(s.status)">{{ s.status }}</span>

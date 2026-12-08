@@ -8,7 +8,15 @@
     </ion-toolbar>
   </ion-header>
 
-  <div class="vits-page">
+  <div class="vits-page student-detail requests">
+    @if (auth.role() === 'STUDENT') {
+      <section class="detail-intro">
+        <span>VITS / STUDENT</span>
+        <h1>Your requests</h1>
+        <p>Track schedule changes and leave requests.</p>
+      </section>
+      <ion-button expand="block" (click)="newRequest()">Create a request</ion-button>
+    }
 
     @for (r of requests(); track r.id) {
       <div class="vits-card">
@@ -57,10 +65,4 @@
       <div class="vits-empty">No requests yet.</div>
     }
   </div>
-
-  @if (auth.role() === 'STUDENT') {
-    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-      <ion-fab-button (click)="newRequest()"><ion-icon name="add"></ion-icon></ion-fab-button>
-    </ion-fab>
-  }
 </ion-content>

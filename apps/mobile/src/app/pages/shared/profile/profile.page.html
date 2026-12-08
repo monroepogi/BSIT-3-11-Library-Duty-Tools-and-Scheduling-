@@ -6,7 +6,14 @@
     </ion-toolbar>
   </ion-header>
 
-  <div class="vits-page vits-stack">
+  <div class="vits-page vits-stack student-detail profile">
+    @if (auth.role() === 'STUDENT') {
+      <section class="detail-intro">
+        <span>VITS / STUDENT</span>
+        <h1>Your account</h1>
+        <p>Manage your identity, security and offline access.</p>
+      </section>
+    }
 
     <div class="vits-card vits-stack vits-center-text">
       <div class="vits-logo"><ion-icon name="person-outline"></ion-icon></div>
@@ -14,11 +21,17 @@
       <div class="vits-muted">{{ auth.currentUser()?.email }} • {{ auth.currentUser()?.universityId }}</div>
       <div class="vits-row" style="justify-content: center;">
         <span class="vits-chip info">{{ auth.role() === 'OIC' ? 'Officer-in-Charge' : 'Student' }}</span>
-        @if (auth.role() === 'OIC') {
-          <span class="vits-chip ok">Certificate ready</span>
-        }
       </div>
     </div>
+
+    @if (auth.role() === 'STUDENT') {
+      <div class="vits-card profile-links">
+        <strong>Student services</strong>
+        <ion-button fill="outline" expand="block" (click)="openRequests()">Schedule change requests</ion-button>
+      </div>
+    }
+
+    <ion-button expand="block" fill="outline" (click)="openMessages()">Messages</ion-button>
 
     <div class="vits-card vits-stack">
       <strong>Offline PIN</strong>
@@ -31,7 +44,7 @@
         [(ngModel)]="pinInput"
       ></ion-input>
       <div class="vits-row">
-        <ion-button size="small" [disabled]="pinInput.trim().length < 4" (click)="savePin()">Save PIN</ion-button>
+        <ion-button size="small" [disabled]="!validPin()" (click)="savePin()">Save PIN</ion-button>
         <ion-button size="small" fill="outline" (click)="lockNow()">Lock Session</ion-button>
       </div>
     </div>

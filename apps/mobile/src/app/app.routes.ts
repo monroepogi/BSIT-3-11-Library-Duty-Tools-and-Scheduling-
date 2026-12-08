@@ -74,4 +74,10 @@ export const routes: Routes = [
     canActivate: [roleGuard(OIC)],
     loadComponent: () => import('./pages/oic/scan/scan.page').then((m) => m.ScanPage),
   },
+  {
+    path: 'messages',
+    canActivate: [roleGuard(ANY)],
+    loadComponent: () =>
+      import('./pages/shared/messages/messages.page').then((m) => m.MessagesPage),
+  },
 ];

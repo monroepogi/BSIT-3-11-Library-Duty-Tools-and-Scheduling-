@@ -11,6 +11,7 @@ import { WarehousePoolService } from './modules/analytics/warehouse-pool.service
 import { AuthController, AuthService } from './modules/auth/auth.controller';
 import { HealthController } from './modules/health/health.controller';
 import { NotificationsController } from './modules/notifications/notifications.controller';
+import { MessagesController } from './modules/notifications/messages.controller';
 import { RequestsController, RequestsService } from './modules/requests/requests.controller';
 import { RosterController } from './modules/roster/roster.controller';
 import { SyncController, SyncEngineService } from './modules/sync/sync.controller';
@@ -35,6 +36,7 @@ import { PostgresRepositoryAdapter } from './repositories/postgres-repository.ad
     AdminRequestDecisionController,
     AnalyticsController,
     NotificationsController,
+    MessagesController,
   ],
   providers: [
     DualSupabaseService,

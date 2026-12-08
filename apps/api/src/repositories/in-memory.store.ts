@@ -88,6 +88,14 @@ export interface ChangeLedgerEntry extends SyncPullChangeDto {
   targetSectionIds: string[] | null;
 }
 
+export interface StoredMessageRecord {
+  id: string;
+  from: string;
+  to: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface StorePersistenceHooks {
   persistUser(u: StoredUserRecord): void;
   persistSession(s: StoredSessionRecord): void;
@@ -114,6 +122,7 @@ export interface StorePersistenceHooks {
   deleteAvailableShiftDate(id: string): void;
   deleteScheduleDateCascade(availableDateId: string, shiftDate: string, shiftIds: string[]): void;
   persistShiftApplication(a: ShiftApplicationDto): void;
+  persistMessage(m: StoredMessageRecord): void;
 }
 
 const NOOP_PERSISTENCE: StorePersistenceHooks = {
@@ -142,6 +151,7 @@ const NOOP_PERSISTENCE: StorePersistenceHooks = {
   deleteAvailableShiftDate: () => undefined,
   deleteScheduleDateCascade: () => undefined,
   persistShiftApplication: () => undefined,
+  persistMessage: () => undefined,
 };
 
 export const DEMO_API_PASSWORD = 'password123';
@@ -182,6 +192,7 @@ export class InMemoryApiStore {
   readonly baggage: BaggageRecordDto[] = [];
   readonly paperLoans: PaperLoanDto[] = [];
   readonly auditLog: AuditLogEntryDto[] = [];
+  readonly messages: StoredMessageRecord[] = [];
   readonly pushTokens = new Map<string, Set<string>>();
 
   private changeSeq = 0;
@@ -886,6 +897,18 @@ export class InMemoryApiStore {
     };
     this.auditLog.unshift(entry);
     this.persistence.persistAudit(entry);
+  }
+
+  addMessage(msg: StoredMessageRecord): StoredMessageRecord {
+    this.messages.push(msg);
+    this.persistence.persistMessage(msg);
+    return msg;
+  }
+
+  listMessagesForUser(userId: string): StoredMessageRecord[] {
+    return this.messages
+      .filter((m) => m.from === userId || m.to === userId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   hasDuplicateQrNonce(studentId: string, qrNonce: string): boolean {

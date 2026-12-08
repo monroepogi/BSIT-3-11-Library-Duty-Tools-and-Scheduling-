@@ -12,7 +12,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '@vits/shared-network';
 import { generateNonceHex, signStudentQrPayload } from '@vits/shared-crypto';
-import type { IssueStudentPassCertRequestDto, StudentPassCertificateDto, TrustPublicKeyDto } from '@vits/shared-types';
+import { getLibraryDateString, type IssueStudentPassCertRequestDto, type StudentPassCertificateDto, type TrustPublicKeyDto } from '@vits/shared-types';
 import QRCode from 'qrcode';
 import { AuthService } from '../../../core/auth.service';
 import { ShiftsRepository, TrustCacheRepository } from '../../../core/db/repositories';
@@ -154,6 +154,14 @@ export class MyQrPage implements AfterViewInit, OnDestroy {
   private studentActiveShifts() {
     const uid = this.auth.currentUser()?.id;
     return this.shiftsRepo.shifts().filter((s) => s.userId === uid && s.status !== 'cancelled');
+  }
+
+  currentStudentShift() {
+    const uid = this.auth.currentUser()?.id;
+    const today = getLibraryDateString(new Date(), 'Asia/Manila');
+    return this.shiftsRepo
+      .shifts()
+      .find((s) => s.userId === uid && s.shiftDate === today && s.status !== 'cancelled');
   }
 
   private start(): void {

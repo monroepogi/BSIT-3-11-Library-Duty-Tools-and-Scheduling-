@@ -3,8 +3,6 @@ import { FormsModule } from '@angular/forms';
 import {
   IonButton,
   IonContent,
-  IonFab,
-  IonFabButton,
   IonHeader,
   IonIcon,
   IonInput,
@@ -54,8 +52,6 @@ interface DutyLogRow {
     IonLabel,
     IonInput,
     IonButton,
-    IonFab,
-    IonFabButton,
     IonIcon,
   ],
 })
@@ -65,8 +61,14 @@ export class TasksPage implements OnInit {
   private readonly outbox = inject(OutboxRepository);
   private readonly sync = inject(SyncService);
 
+  readonly search = signal('');
+  readonly activeOnly = signal(false);
   readonly filter = signal<LogFilter>('All');
   readonly showForm = signal(false);
+  readonly selectedEntry = signal<DutyLogRow | null>(null);
+  readonly saving = signal(false);
+  readonly slots = Array.from({ length: 24 }, (_, i) => String(i + 1).padStart(2, '0'));
+
   formKind: 'Visitor' | 'Baggage' | 'BookThesis' = 'Visitor';
   materialType: 'Book' | 'Thesis' = 'Book';
   personName = '';
@@ -128,11 +130,15 @@ export class TasksPage implements OnInit {
 
   readonly filteredEntries = computed(() => {
     const f = this.filter();
-    if (f === 'All') return this.entries();
+    const q = this.search().trim().toLowerCase();
+    const rows = this.entries().filter(
+      (e) => (!this.activeOnly() || e.active) && (!q || `${e.title} ${e.detail}`.toLowerCase().includes(q)),
+    );
+    if (f === 'All') return rows;
     if (f === 'BookThesis') {
-      return this.entries().filter((e) => e.badgeKind === 'Book' || e.badgeKind === 'Thesis');
+      return rows.filter((e) => e.badgeKind === 'Book' || e.badgeKind === 'Thesis');
     }
-    return this.entries().filter((e) => e.badgeKind === f);
+    return rows.filter((e) => e.badgeKind === f);
   });
 
   readonly visitorCount = computed(
@@ -151,6 +157,26 @@ export class TasksPage implements OnInit {
 
   ionViewWillEnter(): void {
     void this.sync.syncNow().catch(() => undefined);
+  }
+
+  slotOccupied(tag: string): boolean {
+    return this.visitorsRepo
+      .baggage()
+      .some((b) => !b.deletedAt && b.status !== 'returned' && b.lockerOrClaimTag.trim().toLowerCase() === tag.toLowerCase());
+  }
+
+  chooseSlot(tag: string): void {
+    if (this.slotOccupied(tag)) {
+      this.filter.set('Baggage');
+      this.search.set(tag);
+      this.activeOnly.set(true);
+      this.showForm.set(false);
+      return;
+    }
+    this.resetFormFields();
+    this.formKind = 'Baggage';
+    this.primaryDetail = tag;
+    this.showForm.set(true);
   }
 
   toggleForm(): void {
@@ -180,15 +206,63 @@ export class TasksPage implements OnInit {
   }
 
   canSubmit(): boolean {
-    if (this.formKind === 'BookThesis') {
-      return Boolean(this.personName.trim() && this.primaryDetail.trim());
-    }
     return Boolean(this.personName.trim() && this.primaryDetail.trim());
+  }
+
+  async submitEntry(): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    try {
+      await this.saveEntry();
+    } catch {
+      await this.auth.notify('Unable to save entry. Please retry.');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  async confirmEntry(): Promise<void> {
+    const row = this.selectedEntry();
+    if (!row || this.saving()) return;
+    this.saving.set(true);
+    try {
+      await this.completeEntry(row);
+      this.selectedEntry.set(null);
+    } catch {
+      await this.auth.notify('Unable to update entry. Please retry.');
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   async saveEntry(): Promise<void> {
     const user = this.auth.currentUser();
     if (!user || !this.canSubmit()) return;
+    if (
+      this.formKind === 'Baggage' &&
+      this.visitorsRepo
+        .baggage()
+        .some(
+          (b) =>
+            !b.deletedAt &&
+            b.status !== 'returned' &&
+            b.lockerOrClaimTag.trim().toLowerCase() === this.primaryDetail.trim().toLowerCase(),
+        )
+    ) {
+      await this.auth.notify('This baggage slot is already occupied.');
+      return;
+    }
+    if (
+      this.formKind === 'Visitor' &&
+      this.idNumber.trim() &&
+      this.visitorsRepo
+        .visitors()
+        .some((v) => !v.deletedAt && !v.checkedOutAt && v.visitorIdNumber === this.idNumber.trim())
+    ) {
+      await this.auth.notify('This visitor is already checked in.');
+      return;
+    }
+
     const sectionId = user.sectionIds[0] ?? 'sec-periodicals';
     const sectionName = 'PLV CEIT Library';
     const cleanIdNumber = this.idNumber.replace(/[^0-9-]/g, '').trim();

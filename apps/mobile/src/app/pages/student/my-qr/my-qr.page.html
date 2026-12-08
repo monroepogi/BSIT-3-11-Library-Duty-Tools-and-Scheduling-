@@ -2,29 +2,46 @@
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
       <ion-buttons slot="start"><ion-back-button defaultHref="/student/home"></ion-back-button></ion-buttons>
-      <ion-title>My Duty QR</ion-title>
+      <ion-title>Attendance pass</ion-title>
     </ion-toolbar>
   </ion-header>
 
-  <div class="vits-page vits-stack vits-center-text">
-    <div class="vits-card">
-      <strong>{{ auth.userName() }}</strong>
+  <main class="vits-page student-workspace sw-qr-page">
+    <div>
+      <small>PLV CEIT LIBRARY / SECURE PASS</small>
+      <h1>{{ currentStudentShift()?.status === 'in_progress' ? 'Time out' : 'Time in' }}</h1>
+      <p>Show this QR to the OIC camera for scanning.</p>
     </div>
 
-    @if (error()) {
-      <div class="vits-banner bad" role="alert">{{ error() }}</div>
-      <ion-button fill="outline" size="small" (click)="regenerate()">Retry</ion-button>
-    } @else {
-      <div class="vits-qr">
-        <canvas #qrCanvas width="240" height="240"></canvas>
-      </div>
+    <section class="sw-sheet sw-pass">
+      <img class="pass-brand" src="vits-logo.png" alt="VITS"/>
+      <span class="pass-label">STUDENT ATTENDANCE PASS</span>
+      <strong>{{ auth.userName() }}</strong>
+      @if (currentStudentShift(); as s) {
+        <p>{{ s.shiftDate }} · {{ s.location }}</p>
+      }
+      @if (error()) {
+        <div class="vits-banner bad" role="alert">{{ error() }}</div>
+        <ion-button fill="outline" size="small" (click)="regenerate()">Refresh pass</ion-button>
+      } @else if (qrJson()) {
+        <div class="vits-qr">
+          <canvas #qrCanvas width="240" height="240"></canvas>
+        </div>
+        <div class="vits-bar"><span [style.width.%]="(seconds() / 30) * 100"></span></div>
+        <p>Secure code refreshes in {{ seconds() }}s</p>
+        <ion-button fill="outline" size="small" (click)="copyPayload()">
+          Copy QR Payload (Browser Test)
+        </ion-button>
+      } @else {
+        <p role="status">Preparing your secure pass…</p>
+      }
+    </section>
 
-      <div class="vits-bar"><span [style.width.%]="(seconds() / 30) * 100"></span></div>
-      <p class="vits-muted">Refreshes in {{ seconds() }}s</p>
-
-      <ion-button fill="outline" size="small" (click)="copyPayload()">
-        Copy QR Payload (Browser Test)
-      </ion-button>
-    }
-  </div>
+    <section class="sw-sheet">
+      <h3>How it works</h3>
+      <p>1. Let the OIC scan your QR using their camera.</p>
+      <p>2. Wait for automatic attendance confirmation.</p>
+      <p>3. Check your duty history for the recorded time.</p>
+    </section>
+  </main>
 </ion-content>

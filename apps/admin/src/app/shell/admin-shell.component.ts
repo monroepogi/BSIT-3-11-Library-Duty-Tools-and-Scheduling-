@@ -100,6 +100,11 @@ export class AdminShellComponent {
   readonly connectivity = inject(ConnectivityService);
   readonly sidebarOpen = signal(false);
 
+  constructor() {
+    document.documentElement.dataset['vitsAdminTheme'] = 'light';
+    localStorage.setItem('vits-admin-theme', 'light');
+  }
+
   readonly navItems: NavItem[] = [
     { label: 'Dashboard', path: '/dashboard', section: 'overview' },
     { label: 'Users', path: '/users', section: 'management' },

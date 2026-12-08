@@ -7,7 +7,14 @@
   </ion-header>
 
   @if (shift(); as s) {
-    <div class="vits-page">
+    <div class="vits-page student-detail record">
+      @if (auth.role() === 'STUDENT') {
+        <section class="detail-intro">
+          <span>VITS / STUDENT</span>
+          <h1>Duty record</h1>
+          <p>Review your assigned duty and verification details.</p>
+        </section>
+      }
       <div class="vits-card vits-stack">
         <div class="vits-row">
           <strong>{{ s.shiftDate }}</strong>
