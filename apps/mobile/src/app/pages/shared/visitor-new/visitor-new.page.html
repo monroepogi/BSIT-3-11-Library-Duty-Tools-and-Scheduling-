@@ -1,7 +1,7 @@
 <ion-content [fullscreen]="true">
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
-      <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
+      <ion-buttons slot="start"><ion-back-button defaultHref="/visitors"></ion-back-button></ion-buttons>
       <ion-title>New Entry</ion-title>
     </ion-toolbar>
   </ion-header>
@@ -25,6 +25,8 @@
     ></ion-input>
     <ion-input [label]="detailLabel" label-placement="floating" fill="outline" [(ngModel)]="detail"></ion-input>
 
-    <ion-button expand="block" [disabled]="!name.trim() || !detail.trim()" (click)="save()">Save entry</ion-button>
+    <ion-button expand="block" [disabled]="saving() || !name.trim() || !detail.trim()" (click)="save()">
+      {{ saving() ? 'Saving...' : 'Save entry' }}
+    </ion-button>
   </div>
 </ion-content>

@@ -777,15 +777,24 @@ html[data-vits-admin-theme='dark'] .vits-cal-day.day-free {
   color: #8cf0c3;
 }
 html[data-vits-admin-theme='dark'] .vits-cal-day.day-incomplete {
-  background: #49341d;
-  border-color: #b84d00;
-  color: #ffd49b;
+  background: #493815;
+  border-color: #ca8a04;
+  color: #fde047;
 }
 html[data-vits-admin-theme='dark'] .vits-cal-day.day-full {
-  background: #2f244f;
-  border-color: #7c5dfa;
-  color: #d3b8ff;
+  background: #172e5c;
+  border-color: #4c6ef5;
+  color: #93c5fd;
 }
+html[data-vits-admin-theme='dark'] .vits-cal-day.confirmed {
+  background: #33265c;
+  border-color: #7c5dfa;
+  color: #e0caff;
+}
+html[data-vits-admin-theme='dark'] .vits-cal-legend .dot-free { background: #123d35; border-color: #2e8466; }
+html[data-vits-admin-theme='dark'] .vits-cal-legend .dot-incomplete { background: #493815; border-color: #ca8a04; }
+html[data-vits-admin-theme='dark'] .vits-cal-legend .dot-booked { background: #33265c; border-color: #7c5dfa; }
+html[data-vits-admin-theme='dark'] .vits-cal-legend .dot-full { background: #172e5c; border-color: #4c6ef5; }
 html[data-vits-admin-theme='dark'] .vits-cal-day.selected {
   background: #4c6ef5;
   border-color: #91a7ff;

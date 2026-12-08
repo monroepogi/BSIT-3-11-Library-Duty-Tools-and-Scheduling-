@@ -218,6 +218,7 @@ export class RosterPage implements OnInit {
   }
 
   async decideApplication(app: ShiftApplicationDto, action: 'approve' | 'reject'): Promise<void> {
+    if (this.busy()) return;
     this.busy.set(true);
     this.errorMsg.set(null);
     this.feedback.set(null);
@@ -302,6 +303,7 @@ export class RosterPage implements OnInit {
   }
 
   async openSelectedDate(): Promise<void> {
+    if (this.busy()) return;
     const shiftDate = this.selectedDate();
     if (!shiftDate || isSundayIsoDate(shiftDate) || shiftDate < this.todayIso) return;
     this.busy.set(true);
@@ -325,6 +327,7 @@ export class RosterPage implements OnInit {
   }
 
   async toggleDateStatus(d: AvailableShiftDateDto): Promise<void> {
+    if (this.busy()) return;
     this.busy.set(true);
     this.errorMsg.set(null);
     try {
@@ -344,6 +347,7 @@ export class RosterPage implements OnInit {
   }
 
   async updateEndTime(d: AvailableShiftDateDto): Promise<void> {
+    if (this.busy()) return;
     const nextEnd = this.editEndTime.trim();
     if (!/^\d{2}:\d{2}$/.test(nextEnd) || nextEnd < '08:00' || nextEnd > '17:00' || nextEnd <= d.startTime) {
       this.errorMsg.set('End time must be between 8:00 AM and 5:00 PM (and after 8:00 AM).');

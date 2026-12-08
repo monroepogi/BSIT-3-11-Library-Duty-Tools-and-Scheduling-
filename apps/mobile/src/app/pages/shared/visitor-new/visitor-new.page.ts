@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   IonBackButton,
@@ -50,6 +50,7 @@ export class VisitorNewPage {
   private readonly sync = inject(SyncService);
   private readonly nav = inject(NavController);
 
+  readonly saving = signal(false);
   kind: 'Visitor' | 'Baggage' | 'Paper' = 'Visitor';
   name = '';
   idNumber = '';
@@ -74,8 +75,11 @@ export class VisitorNewPage {
   }
 
   async save(): Promise<void> {
+    if (this.saving()) return;
     const user = this.auth.currentUser();
     if (!user) return;
+    this.saving.set(true);
+    try {
     const sectionId = user.sectionIds[0] ?? 'sec-periodicals';
     const sectionName = user.sectionNames[0] ?? 'Periodicals & Serials';
     const now = new Date().toISOString();
@@ -203,5 +207,8 @@ export class VisitorNewPage {
     this.sync.scheduleDebouncedSync();
     await this.auth.notify('Entry saved & queued');
     this.nav.back();
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

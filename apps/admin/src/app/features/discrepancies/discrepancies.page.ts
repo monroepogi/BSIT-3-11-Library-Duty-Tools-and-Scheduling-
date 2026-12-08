@@ -199,7 +199,7 @@ export class DiscrepanciesPage implements OnInit {
 
   async confirmResolve(): Promise<void> {
     const target = this.resolving();
-    if (!target || !this.resolutionNotes.trim()) return;
+    if (this.saving() || !target || !this.resolutionNotes.trim()) return;
     this.saving.set(true);
     try {
       await this.api.resolveDiscrepancy(target.id, { resolutionNotes: this.resolutionNotes });

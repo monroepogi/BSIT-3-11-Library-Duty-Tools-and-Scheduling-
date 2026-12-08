@@ -84,10 +84,10 @@
 
     <ion-button
       expand="block"
-      [disabled]="!selectedShift || !reason.trim() || (kind === 'Swap' && !targetUserId)"
+      [disabled]="saving() || !selectedShift || !reason.trim() || (kind === 'Swap' && !targetUserId)"
       (click)="submit()"
     >
-      Submit request
+      {{ saving() ? 'Submitting...' : 'Submit request' }}
     </ion-button>
   </div>
 </ion-content>

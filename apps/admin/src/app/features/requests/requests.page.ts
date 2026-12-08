@@ -101,8 +101,8 @@ interface UnifiedRequestRow {
                 <td>
                   @if (r.status === 'endorsed') {
                     <div class="vits-row" style="justify-content: flex-start;">
-                      <button type="button" class="admin-btn success sm" (click)="decide(r, 'approved')">Approve</button>
-                      <button type="button" class="admin-btn danger sm" (click)="decide(r, 'rejected')">Reject</button>
+                      <button type="button" class="admin-btn success sm" [disabled]="busy()" (click)="decide(r, 'approved')">Approve</button>
+                      <button type="button" class="admin-btn danger sm" [disabled]="busy()" (click)="decide(r, 'rejected')">Reject</button>
                     </div>
                   } @else if (r.status === 'pending_endorsement') {
                     <span class="vits-muted">Awaiting OIC</span>
@@ -128,6 +128,7 @@ export class RequestsPage implements OnInit {
   private readonly leaves = signal<LeaveRequestDto[]>([]);
   readonly statusFilter = signal('all');
   readonly loading = signal(true);
+  readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly feedback = signal<string | null>(null);
 
@@ -177,6 +178,8 @@ export class RequestsPage implements OnInit {
   }
 
   async decide(row: UnifiedRequestRow, decision: 'approved' | 'rejected'): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     try {
       await this.api.decideRequest(row.id, {
         requestKind: row.kind,
@@ -187,6 +190,8 @@ export class RequestsPage implements OnInit {
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 

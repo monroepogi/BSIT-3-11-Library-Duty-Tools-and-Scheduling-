@@ -68,6 +68,7 @@ export class VisitorsPage {
   private readonly nav = inject(NavController);
 
   filter = signal<'All' | 'Visitor' | 'Baggage' | 'Book / Thesis'>('All');
+  readonly busy = signal(false);
   showDeleted = signal(false);
 
   toggleShowDeleted(ev: Event): void {
@@ -146,40 +147,46 @@ export class VisitorsPage {
   );
 
   async completeActive(e: VisitorDisplayRow): Promise<void> {
-    if (e.entityKind === 'visitor') {
-      await this.visitorsRepo.markVisitorCheckedOut(e.id);
-      await this.outbox.enqueue({
-        entityType: 'visitor',
-        entityId: e.id,
-        type: 'visitor.checkout',
-        label: `Check out visitor ${e.title}`,
-        payload: { checkedOutAt: new Date().toISOString() },
-      });
-    } else if (e.entityKind === 'baggage') {
-      await this.visitorsRepo.markBaggageReturned(e.id);
-      await this.outbox.enqueue({
-        entityType: 'baggage',
-        entityId: e.id,
-        type: 'baggage.return',
-        label: `Return baggage ${e.title}`,
-        payload: { returnedAt: new Date().toISOString() },
-      });
-    } else {
-      await this.visitorsRepo.markPaperReturned(e.id);
-      await this.outbox.enqueue({
-        entityType: 'paper_loan',
-        entityId: e.id,
-        type: 'paper_loan.return',
-        label: `Return paper ${e.title}`,
-        payload: { returnedAt: new Date().toISOString() },
-      });
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      if (e.entityKind === 'visitor') {
+        await this.visitorsRepo.markVisitorCheckedOut(e.id);
+        await this.outbox.enqueue({
+          entityType: 'visitor',
+          entityId: e.id,
+          type: 'visitor.checkout',
+          label: `Check out visitor ${e.title}`,
+          payload: { checkedOutAt: new Date().toISOString() },
+        });
+      } else if (e.entityKind === 'baggage') {
+        await this.visitorsRepo.markBaggageReturned(e.id);
+        await this.outbox.enqueue({
+          entityType: 'baggage',
+          entityId: e.id,
+          type: 'baggage.return',
+          label: `Return baggage ${e.title}`,
+          payload: { returnedAt: new Date().toISOString() },
+        });
+      } else {
+        await this.visitorsRepo.markPaperReturned(e.id);
+        await this.outbox.enqueue({
+          entityType: 'paper_loan',
+          entityId: e.id,
+          type: 'paper_loan.return',
+          label: `Return paper ${e.title}`,
+          payload: { returnedAt: new Date().toISOString() },
+        });
+      }
+      this.sync.scheduleDebouncedSync();
+      await this.auth.notify('Updated & queued for sync');
+    } finally {
+      this.busy.set(false);
     }
-    this.sync.scheduleDebouncedSync();
-    await this.auth.notify('Updated & queued for sync');
   }
 
   async softDelete(e: VisitorDisplayRow): Promise<void> {
-    if (this.auth.role() !== 'OIC') return;
+    if (this.busy() || this.auth.role() !== 'OIC') return;
     const reason =
       typeof window !== 'undefined'
         ? window.prompt(`Reason for removing ${e.title}'s entry:`, 'Duplicate or mistaken entry')
@@ -188,29 +195,34 @@ export class VisitorsPage {
 
     const user = this.auth.currentUser();
     if (!user) return;
-    await this.visitorsRepo.applySoftDelete(
-      e.entityKind,
-      e.id,
-      user.id,
-      user.fullName,
-      reason.trim(),
-    );
-    const opType =
-      e.entityKind === 'visitor'
-        ? 'visitor.remove'
-        : e.entityKind === 'baggage'
-          ? 'baggage.remove'
-          : 'paper_loan.remove';
+    this.busy.set(true);
+    try {
+      await this.visitorsRepo.applySoftDelete(
+        e.entityKind,
+        e.id,
+        user.id,
+        user.fullName,
+        reason.trim(),
+      );
+      const opType =
+        e.entityKind === 'visitor'
+          ? 'visitor.remove'
+          : e.entityKind === 'baggage'
+            ? 'baggage.remove'
+            : 'paper_loan.remove';
 
-    await this.outbox.enqueue({
-      entityType: e.entityKind,
-      entityId: e.id,
-      type: opType,
-      label: `Remove ${e.entityKind} entry`,
-      payload: { reason: reason.trim() },
-    });
-    this.sync.scheduleDebouncedSync();
-    await this.auth.notify('Entry soft-deleted & queued');
+      await this.outbox.enqueue({
+        entityType: e.entityKind,
+        entityId: e.id,
+        type: opType,
+        label: `Remove ${e.entityKind} entry`,
+        payload: { reason: reason.trim() },
+      });
+      this.sync.scheduleDebouncedSync();
+      await this.auth.notify('Entry soft-deleted & queued');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   add(): void {

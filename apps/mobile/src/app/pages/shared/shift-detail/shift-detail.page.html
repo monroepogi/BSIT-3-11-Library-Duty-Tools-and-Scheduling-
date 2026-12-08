@@ -38,8 +38,8 @@
         <ion-button expand="block" fill="outline" (click)="requestChange()">Request swap or leave</ion-button>
       }
       @if (auth.role() === 'OIC' && !s.signedOffAt) {
-        <ion-button expand="block" color="success" [disabled]="!isShiftToday(s.shiftDate)" (click)="signoffShift()">
-          Sign off completed shift
+        <ion-button expand="block" color="success" [disabled]="busy() || !isShiftToday(s.shiftDate)" (click)="signoffShift()">
+          {{ busy() ? 'Signing off...' : 'Sign off completed shift' }}
         </ion-button>
         @if (!isShiftToday(s.shiftDate)) {
           <div class="vits-muted">Sign-off is only allowed on today’s scheduled date.</div>

@@ -81,6 +81,7 @@ export class RequestNewPage {
   readonly partnerSearch = signal('');
   readonly matchedPartners = signal<Array<{ id: string; name: string; universityId?: string }>>([]);
   readonly partnerSearchBusy = signal(false);
+  readonly saving = signal(false);
 
   readonly colleagueOptions = computed(() => {
     const matches = this.matchedPartners();
@@ -205,106 +206,112 @@ export class RequestNewPage {
   }
 
   async submit(): Promise<void> {
+    if (this.saving()) return;
     const user = this.auth.currentUser();
     const s = this.shifts().find((x) => x.id === this.selectedShift);
     if (!user || !s) return;
 
-    const now = new Date().toISOString();
-    if (this.kind === 'Swap') {
-      const colleague = this.colleagueOptions().find((c) => c.id === this.targetUserId);
-      if (!colleague) return;
+    this.saving.set(true);
+    try {
+      const now = new Date().toISOString();
+      if (this.kind === 'Swap') {
+        const colleague = this.colleagueOptions().find((c) => c.id === this.targetUserId);
+        if (!colleague) return;
 
-      const id = `swp-${crypto.randomUUID().slice(0, 8)}`;
-      const localReq: SwapRequestDto = {
-        id,
-        kind: 'swap',
-        semesterId: s.semesterId,
-        sectionId: s.sectionId,
-        sectionName: s.sectionName,
-        requesterUserId: user.id,
-        requesterName: user.fullName,
-        requesterShiftId: s.id,
-        requesterShiftLabel: `${s.shiftDate} • ${s.sectionName}`,
-        targetUserId: colleague.id,
-        targetUserName: colleague.name,
-        targetShiftId: null,
-        targetShiftLabel: null,
-        reason: this.reason.trim(),
-        status: 'draft',
-        endorsedBy: null,
-        endorsedAt: null,
-        decidedBy: null,
-        decidedAt: null,
-        decisionRemarks: null,
-        createdAt: now,
-        events: [],
-        version: 1,
-      };
-      await this.requestsRepo.upsertLocalSwap(localReq);
-      await this.outbox.enqueue({
-        entityType: 'request',
-        entityId: id,
-        type: 'swap_request.submit',
-        label: `Swap request (${s.sectionName})`,
-        payload: {
+        const id = `swp-${crypto.randomUUID().slice(0, 8)}`;
+        const localReq: SwapRequestDto = {
+          id,
+          kind: 'swap',
+          semesterId: s.semesterId,
+          sectionId: s.sectionId,
+          sectionName: s.sectionName,
+          requesterUserId: user.id,
+          requesterName: user.fullName,
           requesterShiftId: s.id,
+          requesterShiftLabel: `${s.shiftDate} • ${s.sectionName}`,
           targetUserId: colleague.id,
+          targetUserName: colleague.name,
+          targetShiftId: null,
+          targetShiftLabel: null,
           reason: this.reason.trim(),
-          submitNow: true,
-        },
-      });
-    } else {
-      const id = `lve-${crypto.randomUUID().slice(0, 8)}`;
-      const attachments = this.uploadedAttachment ? [this.uploadedAttachment] : [];
-      const localReq: LeaveRequestDto = {
-        id,
-        kind: 'leave',
-        semesterId: s.semesterId,
-        sectionId: s.sectionId,
-        sectionName: s.sectionName,
-        requesterUserId: user.id,
-        requesterName: user.fullName,
-        shiftId: s.id,
-        shiftLabel: `${s.shiftDate} • ${s.sectionName}`,
-        leaveType: this.leaveType,
-        reason: this.reason.trim(),
-        attachments,
-        status: 'pending_endorsement',
-        endorsedBy: null,
-        endorsedAt: null,
-        decidedBy: null,
-        decidedAt: null,
-        decisionRemarks: null,
-        createdAt: now,
-        events: [],
-        version: 1,
-      };
-      await this.requestsRepo.upsertLocalLeave(localReq);
-      await this.outbox.enqueue({
-        entityType: 'request',
-        entityId: id,
-        type: 'leave_request.submit',
-        label: `Leave request (${s.shiftDate})`,
-        payload: {
+          status: 'draft',
+          endorsedBy: null,
+          endorsedAt: null,
+          decidedBy: null,
+          decidedAt: null,
+          decisionRemarks: null,
+          createdAt: now,
+          events: [],
+          version: 1,
+        };
+        await this.requestsRepo.upsertLocalSwap(localReq);
+        await this.outbox.enqueue({
+          entityType: 'request',
+          entityId: id,
+          type: 'swap_request.submit',
+          label: `Swap request (${s.sectionName})`,
+          payload: {
+            requesterShiftId: s.id,
+            targetUserId: colleague.id,
+            reason: this.reason.trim(),
+            submitNow: true,
+          },
+        });
+      } else {
+        const id = `lve-${crypto.randomUUID().slice(0, 8)}`;
+        const attachments = this.uploadedAttachment ? [this.uploadedAttachment] : [];
+        const localReq: LeaveRequestDto = {
+          id,
+          kind: 'leave',
+          semesterId: s.semesterId,
+          sectionId: s.sectionId,
+          sectionName: s.sectionName,
+          requesterUserId: user.id,
+          requesterName: user.fullName,
           shiftId: s.id,
+          shiftLabel: `${s.shiftDate} • ${s.sectionName}`,
           leaveType: this.leaveType,
           reason: this.reason.trim(),
           attachments,
-          submitNow: true,
-        },
-      });
-    }
+          status: 'pending_endorsement',
+          endorsedBy: null,
+          endorsedAt: null,
+          decidedBy: null,
+          decidedAt: null,
+          decisionRemarks: null,
+          createdAt: now,
+          events: [],
+          version: 1,
+        };
+        await this.requestsRepo.upsertLocalLeave(localReq);
+        await this.outbox.enqueue({
+          entityType: 'request',
+          entityId: id,
+          type: 'leave_request.submit',
+          label: `Leave request (${s.shiftDate})`,
+          payload: {
+            shiftId: s.id,
+            leaveType: this.leaveType,
+            reason: this.reason.trim(),
+            attachments,
+            submitNow: true,
+          },
+        });
+      }
 
-    if (this.connectivity.isOnline()) {
-      await this.sync.syncNow().catch(() => undefined);
-    } else {
-      this.sync.scheduleDebouncedSync();
+      if (this.connectivity.isOnline()) {
+        await this.sync.syncNow().catch(() => undefined);
+      } else {
+        this.sync.scheduleDebouncedSync();
+      }
+      await this.auth.notify(
+        this.kind === 'Leave'
+          ? 'Leave request submitted — awaiting OIC endorsement and Admin approval'
+          : 'Swap request sent — waiting for partner student agreement',
+      );
+      await this.nav.navigateBack('/student/requests');
+    } finally {
+      this.saving.set(false);
     }
-    await this.auth.notify(
-      this.kind === 'Leave'
-        ? 'Leave request submitted — awaiting OIC endorsement and Admin approval'
-        : 'Swap request sent — waiting for partner student agreement',
-    );
-    await this.nav.navigateBack('/student/requests');
   }
 }

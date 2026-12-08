@@ -153,6 +153,10 @@ app-scan .vits-frame { width: min(65%, 220px); aspect-ratio: 1; border: 3px soli
 .calendar-redesign button:is(.selected, .chosen) { outline: 2px solid #5276ff !important; outline-offset: 1px; }
 .calendar-redesign button:disabled { opacity: .48 !important; cursor: default; }
 .calendar-redesign button::after, .calendar-redesign button::before { display: none !important; }
+.calendar-redesign .vits-cal-legend .dot-free { background: var(--cal-open); border-color: var(--cal-open-ink); }
+.calendar-redesign .vits-cal-legend .dot-incomplete { background: var(--cal-limited); border-color: var(--cal-limited-ink); }
+.calendar-redesign .vits-cal-legend .dot-booked { background: var(--cal-booked); border-color: var(--cal-booked-ink); }
+.calendar-redesign .vits-cal-legend .dot-full { background: var(--cal-full); border-color: var(--cal-full-ink); }
 @media (max-width: 380px) {
   .calendar-redesign { padding: 9px !important; }
   .calendar-redesign :is(.vits-cal-grid, .sw-calendar) { gap: 3px !important; }
@@ -197,7 +201,7 @@ html:not([data-vits-theme='dark']) ion-app {
   --ion-background-color: #f5f6fa; --ion-text-color: #171b2b; --ion-item-background: #ffffff;
   --ion-color-primary: #0F299F; --ion-color-primary-contrast: #ffffff;
   --cal-neutral: #eef0f5; --cal-ink: #525b70; --cal-open: #d9f6e8; --cal-open-ink: #126044;
-  --cal-limited: #fff0d7; --cal-limited-ink: #895000; --cal-full: #ffe3e9; --cal-full-ink: #9b2547;
+  --cal-limited: #fef3c7; --cal-limited-ink: #854d0e; --cal-full: #dbeafe; --cal-full-ink: #1e40af;
   --cal-booked: #eee4ff; --cal-booked-ink: #5830a3;
   color: #171b2b;
 }
@@ -302,7 +306,7 @@ html[data-vits-theme='dark'] ion-app {
   --ion-background-color: #0f121a; --ion-text-color: #f3f5ff; --ion-item-background: #191d29;
   --ion-color-primary: #4c6ef5; --ion-color-primary-contrast: #ffffff;
   --cal-neutral: #232838; --cal-ink: #c4cbdc; --cal-open: #123d35; --cal-open-ink: #8cf0c3;
-  --cal-limited: #49341d; --cal-limited-ink: #ffd49b; --cal-full: #482735; --cal-full-ink: #ffb4c4;
+  --cal-limited: #493815; --cal-limited-ink: #fde047; --cal-full: #172e5c; --cal-full-ink: #93c5fd;
   --cal-booked: #33265c; --cal-booked-ink: #e0caff;
   color: #f3f5ff;
 }

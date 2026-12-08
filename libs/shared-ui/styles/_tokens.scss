@@ -469,23 +469,25 @@ ion-tab-button.tab-selected ion-icon {
   pointer-events: none;
 }
 .vits-cal-day.day-free {
-  background: var(--vits-soft-green);
-  border-color: var(--vits-success);
-  color: var(--vits-success);
+  background: #d9f6e8;
+  border-color: #177657;
+  color: #126044;
 }
 .vits-cal-day.day-incomplete {
-  background: var(--vits-soft-orange);
-  border-color: var(--vits-warning);
-  color: var(--vits-warning);
+  background: #fef3c7;
+  border-color: #ca8a04;
+  color: #854d0e;
 }
 .vits-cal-day.day-full {
-  background: var(--vits-soft-purple);
-  border-color: var(--vits-primary-2);
-  color: var(--vits-primary-2);
+  background: #dbeafe;
+  border-color: #1d4ed8;
+  color: #1e40af;
 }
 .vits-cal-day.confirmed {
-  border: 2px solid var(--vits-primary);
-  box-shadow: 0 0 0 2px var(--vits-soft-blue);
+  background: #eee4ff;
+  border: 2px solid #7c3aed;
+  color: #5830a3;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.14);
   font-weight: 800;
 }
 .vits-cal-legend {
@@ -507,9 +509,10 @@ ion-tab-button.tab-selected ion-icon {
   border-radius: 3px;
   display: inline-block;
 }
-.vits-cal-legend .dot-free { background: var(--vits-soft-green); border: 1px solid var(--vits-success); }
-.vits-cal-legend .dot-incomplete { background: var(--vits-soft-orange); border: 1px solid var(--vits-warning); }
-.vits-cal-legend .dot-full { background: var(--vits-soft-purple); border: 1px solid var(--vits-primary-2); }
+.vits-cal-legend .dot-free { background: #d9f6e8; border: 1px solid #177657; }
+.vits-cal-legend .dot-incomplete { background: #fef3c7; border: 1px solid #ca8a04; }
+.vits-cal-legend .dot-booked { background: #eee4ff; border: 1px solid #7c3aed; }
+.vits-cal-legend .dot-full { background: #dbeafe; border: 1px solid #1d4ed8; }
 
 /* ---------- Figma Duty Hero, Rules Strip, Guidelines & Analytics ---------- */
 .vits-duty-hero {

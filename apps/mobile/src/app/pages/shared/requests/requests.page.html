@@ -55,21 +55,21 @@
 
         @if (auth.role() === 'OIC' && r.status === 'pending_endorsement') {
           <div class="vits-row">
-            <ion-button size="small" fill="outline" color="danger" (click)="decline(r)">Decline</ion-button>
-            <ion-button size="small" (click)="endorse(r)">Endorse</ion-button>
+            <ion-button size="small" fill="outline" color="danger" [disabled]="busy()" (click)="decline(r)">Decline</ion-button>
+            <ion-button size="small" [disabled]="busy()" (click)="endorse(r)">Endorse</ion-button>
           </div>
         }
 
         @if (auth.role() === 'STUDENT' && r.kind === 'swap' && r.status === 'draft' && r.targetUserId === auth.currentUser()?.id) {
           <div class="vits-row" style="gap: 8px; margin-top: 8px;">
-            <ion-button size="small" color="success" (click)="respondSwap(r, 'agree')">Agree to Swap</ion-button>
-            <ion-button size="small" fill="outline" color="danger" (click)="respondSwap(r, 'decline')">Decline</ion-button>
+            <ion-button size="small" color="success" [disabled]="busy()" (click)="respondSwap(r, 'agree')">Agree to Swap</ion-button>
+            <ion-button size="small" fill="outline" color="danger" [disabled]="busy()" (click)="respondSwap(r, 'decline')">Decline</ion-button>
           </div>
         }
 
         @if (auth.role() === 'STUDENT' && r.requesterUserId === auth.currentUser()?.id && (r.status === 'pending_endorsement' || r.status === 'draft')) {
           <div class="vits-row">
-            <ion-button size="small" fill="outline" color="danger" (click)="cancel(r)">Cancel</ion-button>
+            <ion-button size="small" fill="outline" color="danger" [disabled]="busy()" (click)="cancel(r)">Cancel</ion-button>
           </div>
         }
       </div>

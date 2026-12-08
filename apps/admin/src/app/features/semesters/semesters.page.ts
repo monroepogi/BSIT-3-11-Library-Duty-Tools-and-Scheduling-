@@ -45,7 +45,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
                 <label for="sem-max">Semester Max Hours</label>
                 <input id="sem-max" class="admin-input" type="number" name="semMax" [(ngModel)]="semesterMaxHours" min="1" max="20" required />
               </div>
-              <button type="submit" class="admin-btn">Save Hour Caps</button>
+              <button type="submit" class="admin-btn" [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save Hour Caps' }}</button>
             </form>
           }
         </div>
@@ -65,7 +65,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
               <label for="sem-end">End Date</label>
               <input id="sem-end" class="admin-input" type="date" name="endDate" [(ngModel)]="newEnd" required />
             </div>
-            <button type="submit" class="admin-btn">+ Add Semester</button>
+            <button type="submit" class="admin-btn" [disabled]="saving() || !newName.trim()">{{ saving() ? 'Saving...' : '+ Add Semester' }}</button>
           </form>
         </div>
       </div>
@@ -92,7 +92,7 @@ import { AdminAuthService } from '../../core/admin-auth.service';
                 </td>
                 <td>
                   @if (!s.isActive) {
-                    <button type="button" class="admin-btn secondary sm" (click)="activate(s.id)">Set Active</button>
+                    <button type="button" class="admin-btn secondary sm" [disabled]="saving()" (click)="activate(s.id)">Set Active</button>
                   } @else {
                     <span class="vits-muted">Current term</span>
                   }
@@ -112,6 +112,7 @@ export class SemestersPage implements OnInit {
   readonly semesters = signal<SemesterDto[]>([]);
   readonly hourCap = signal<HourCapDto | null>(null);
   readonly loading = signal(true);
+  readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly feedback = signal<string | null>(null);
 
@@ -145,6 +146,8 @@ export class SemestersPage implements OnInit {
   }
 
   async saveCaps(): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
     try {
       const updated = await this.api.updateHourCaps({
         weeklyMaxHours: this.weeklyMaxHours,
@@ -155,11 +158,14 @@ export class SemestersPage implements OnInit {
       this.feedback.set('Hour caps updated.');
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.saving.set(false);
     }
   }
 
   async createSemester(): Promise<void> {
-    if (!this.newName.trim()) return;
+    if (this.saving() || !this.newName.trim()) return;
+    this.saving.set(true);
     try {
       await this.api.createSemester({
         name: this.newName,
@@ -172,16 +178,22 @@ export class SemestersPage implements OnInit {
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.saving.set(false);
     }
   }
 
   async activate(id: string): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
     try {
       await this.api.activateSemester(id);
       this.feedback.set('Active semester updated.');
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.saving.set(false);
     }
   }
 }

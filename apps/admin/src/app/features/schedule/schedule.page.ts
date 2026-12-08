@@ -102,7 +102,7 @@ function buildMonthCells(
       <div class="vits-card">
         <h2 class="vits-heading">Master Schedule — Open Dates</h2>
         <div class="vits-cal-legend">
-          <span><i class="dot-free"></i> Free (0/6)</span>
+          <span><i class="dot-free"></i> Open (0/6)</span>
           <span><i class="dot-incomplete"></i> Incomplete (1–5/6)</span>
           <span><i class="dot-full"></i> Full (6/6)</span>
         </div>
@@ -130,7 +130,7 @@ function buildMonthCells(
                     [class]="'vits-cal-day ' + cell.dayStatus"
                     [class.sunday]="cell.isSunday"
                     [class.past]="cell.isPast"
-                    [class.selected]="!cell.isSunday && !cell.isPast && cell.dateStr === availDate"
+                    [class.selected]="!cell.isSunday && !cell.isPast && cell.dateStr === availDate()"
                     [disabled]="cell.isSunday || cell.isPast"
                     (click)="selectAvailDate(cell)"
                   >
@@ -142,9 +142,19 @@ function buildMonthCells(
           </div>
           <div class="vits-stack">
             <div>
-              <strong>Selected Date:</strong> {{ availDate }}
+              <strong>Selected Date:</strong> {{ availDate() }}
             </div>
-            <button type="button" class="admin-btn" (click)="openAvailableDate()">+ Open Selected Date</button>
+            @if (isSelectedDateOpen()) {
+              <div class="vits-muted">This date is already open.</div>
+            }
+            <button
+              type="button"
+              class="admin-btn"
+              [disabled]="busy() || isSelectedDateOpen()"
+              (click)="openAvailableDate()"
+            >
+              {{ isSelectedDateOpen() ? 'Already Open' : busy() ? 'Saving...' : '+ Open Selected Date' }}
+            </button>
           </div>
         </div>
 
@@ -171,10 +181,10 @@ function buildMonthCells(
                     </td>
                     <td>
                       <div class="vits-row" style="gap: 10px;">
-                        <button type="button" class="admin-btn secondary sm" (click)="toggleAvailableStatus(d)">
+                        <button type="button" class="admin-btn secondary sm" [disabled]="busy()" (click)="toggleAvailableStatus(d)">
                           {{ d.status === 'open' ? 'Close' : 'Reopen' }}
                         </button>
-                        <button type="button" class="admin-btn danger sm" (click)="removeAvailableDate(d.id)">
+                        <button type="button" class="admin-btn danger sm" [disabled]="busy()" (click)="removeAvailableDate(d.id)">
                           Delete
                         </button>
                       </div>
@@ -225,10 +235,10 @@ function buildMonthCells(
                     <td>
                       @if (app.status === 'pending') {
                         <div class="vits-row" style="gap: 10px;">
-                          <button type="button" class="admin-btn success sm" (click)="decideApp(app.id, 'approve')">
+                          <button type="button" class="admin-btn success sm" [disabled]="busy()" (click)="decideApp(app.id, 'approve')">
                             Approve
                           </button>
-                          <button type="button" class="admin-btn danger sm" (click)="decideApp(app.id, 'reject')">
+                          <button type="button" class="admin-btn danger sm" [disabled]="busy()" (click)="decideApp(app.id, 'reject')">
                             Reject
                           </button>
                         </div>
@@ -257,7 +267,7 @@ function buildMonthCells(
           <input class="admin-input" type="time" name="start" min="08:00" max="17:00" [(ngModel)]="startTime" required />
           <input class="admin-input" type="time" name="end" min="08:00" max="17:00" [(ngModel)]="endTime" required />
           <input class="admin-input" type="number" name="slots" [(ngModel)]="slotsRequired" min="1" max="10" style="width: 84px;" />
-          <button type="submit" class="admin-btn">+ Add Slot</button>
+          <button type="submit" class="admin-btn" [disabled]="busy()">+ Add Slot</button>
         </form>
       </div>
 
@@ -274,6 +284,7 @@ function buildMonthCells(
                   type="button"
                   class="admin-btn danger sm"
                   style="margin-top: 6px;"
+                  [disabled]="busy()"
                   (click)="removeSlot(slot.id)"
                 >
                   Remove
@@ -331,6 +342,7 @@ export class SchedulePage implements OnInit {
     this.applications().filter((a) => a.status === 'pending'),
   );
   readonly loading = signal(true);
+  readonly busy = signal(false);
   readonly publishing = signal(false);
   readonly error = signal<string | null>(null);
   readonly bannerMsg = signal<string | null>(null);
@@ -346,9 +358,12 @@ export class SchedulePage implements OnInit {
   private readonly todayYear = Number(this.todayIso.slice(0, 4));
   private readonly todayMonth = Number(this.todayIso.slice(5, 7)) - 1;
 
-  availDate = nextNonSundayDate();
-  readonly calYear = signal(Number(this.availDate.slice(0, 4)));
-  readonly calMonth = signal(Number(this.availDate.slice(5, 7)) - 1);
+  readonly availDate = signal(nextNonSundayDate());
+  readonly isSelectedDateOpen = computed(() =>
+    this.availableDates().some((d) => d.shiftDate === this.availDate()),
+  );
+  readonly calYear = signal(Number(this.availDate().slice(0, 4)));
+  readonly calMonth = signal(Number(this.availDate().slice(5, 7)) - 1);
   readonly canGoPrevMonth = computed(
     () => this.calYear() > this.todayYear || (this.calYear() === this.todayYear && this.calMonth() > this.todayMonth),
   );
@@ -379,7 +394,7 @@ export class SchedulePage implements OnInit {
 
   selectAvailDate(cell: CalendarCell): void {
     if (cell.empty || cell.isSunday || cell.isPast) return;
-    this.availDate = cell.dateStr;
+    this.availDate.set(cell.dateStr);
   }
 
   ngOnInit(): void {
@@ -439,47 +454,65 @@ export class SchedulePage implements OnInit {
   }
 
   async openAvailableDate(): Promise<void> {
-    if (!this.availDate) return;
-    if (this.availDate < this.todayIso) {
+    const selectedDate = this.availDate();
+    if (this.busy() || !selectedDate) return;
+    if (selectedDate < this.todayIso) {
       this.error.set('Past dates cannot be opened.');
       return;
     }
-    if (new Date(`${this.availDate}T00:00:00Z`).getUTCDay() === 0) {
+    if (new Date(`${selectedDate}T00:00:00Z`).getUTCDay() === 0) {
       this.error.set('Sundays are unavailable. Please pick Monday through Saturday.');
       return;
     }
+    if (this.isSelectedDateOpen()) {
+      this.error.set('This date is already open for library duty.');
+      return;
+    }
+    this.busy.set(true);
     this.error.set(null);
     this.bannerMsg.set(null);
     try {
       const res = await this.api.createAvailableDate({
-        shiftDate: this.availDate,
+        shiftDate: selectedDate,
       });
       this.bannerMsg.set(`Opened ${res.date.shiftDate} (8:00 AM – 5:00 PM, max 6 slots) for student requests.`);
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 
   async toggleAvailableStatus(d: AvailableShiftDateDto): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     try {
       await this.api.updateAvailableDate(d.id, { status: d.status === 'open' ? 'closed' : 'open' });
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 
   async removeAvailableDate(id: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     try {
       await this.api.deleteAvailableDate(id);
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 
   async decideApp(id: string, action: 'approve' | 'reject'): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     this.bannerMsg.set(null);
     try {
       const res = await this.api.decideShiftApplication(id, { action });
@@ -491,6 +524,8 @@ export class SchedulePage implements OnInit {
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 
@@ -505,10 +540,12 @@ export class SchedulePage implements OnInit {
   }
 
   async addSlot(): Promise<void> {
+    if (this.busy()) return;
     if (this.startTime < '08:00' || this.endTime > '17:00' || this.endTime <= this.startTime) {
       this.error.set('Schedule slots must be between 8:00 AM and 5:00 PM.');
       return;
     }
+    this.busy.set(true);
     try {
       await this.api.createScheduleTemplate({
         semesterId: 'sem-2026-1',
@@ -521,19 +558,26 @@ export class SchedulePage implements OnInit {
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 
   async removeSlot(id: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     try {
       await this.api.deleteScheduleTemplate(id);
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.busy.set(false);
     }
   }
 
   async publish(): Promise<void> {
+    if (this.publishing()) return;
     this.publishing.set(true);
     try {
       this.publishResult.set(await this.api.publishSchedule('sem-2026-1'));

@@ -144,6 +144,20 @@ export class RequestsService {
       if (existing) return existing;
     }
 
+    const dupSwap = this.store.swapRequests.find(
+      (r) =>
+        r.requesterUserId === actor.id &&
+        r.requesterShiftId === reqShift.id &&
+        (r.status === 'draft' || r.status === 'pending_endorsement' || r.status === 'endorsed'),
+    );
+    if (dupSwap) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_DUPLICATE',
+        'You already have an active swap request for this shift.',
+      );
+    }
+
     const now = new Date().toISOString();
     // Swaps always start in 'draft' so the partner student must agree before OIC endorsement.
     const initialStatus: RequestStatus = 'draft';
@@ -216,6 +230,20 @@ export class RequestsService {
     if (dto.id) {
       const existing = this.store.leaveRequests.find((r) => r.id === dto.id);
       if (existing) return existing;
+    }
+
+    const dupLeave = this.store.leaveRequests.find(
+      (r) =>
+        r.requesterUserId === actor.id &&
+        r.shiftId === shift.id &&
+        (r.status === 'pending_endorsement' || r.status === 'endorsed'),
+    );
+    if (dupLeave) {
+      throw new VitsHttpException(
+        409,
+        'CONFLICT_DUPLICATE',
+        'You already have an active leave request for this shift.',
+      );
     }
 
     const now = new Date().toISOString();

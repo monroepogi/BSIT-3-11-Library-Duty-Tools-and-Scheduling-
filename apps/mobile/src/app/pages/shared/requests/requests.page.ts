@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import {
   IonBackButton,
   IonButton,
@@ -61,6 +61,7 @@ export class RequestsPage {
   private readonly nav = inject(NavController);
 
   steps = ['Submitted', 'OIC', 'Admin'];
+  readonly busy = signal(false);
 
   readonly requests = computed<DisplayRequest[]>(() => {
     const uid = this.auth.currentUser()?.id;
@@ -138,46 +139,65 @@ export class RequestsPage {
   }
 
   async cancel(r: DisplayRequest): Promise<void> {
-    await this.requestsRepo.applyLocalStatus(r.id, r.kind, 'cancelled', this.auth.userName());
-    await this.outbox.enqueue({
-      entityType: 'request',
-      entityId: r.id,
-      type: 'request.cancel',
-      label: `Cancel ${r.kind} request`,
-      payload: { requestKind: r.kind, reason: 'Cancelled by student' },
-    });
-    this.sync.scheduleDebouncedSync();
-    await this.auth.notify('Request cancelled & queued');
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.requestsRepo.applyLocalStatus(r.id, r.kind, 'cancelled', this.auth.userName());
+      await this.outbox.enqueue({
+        entityType: 'request',
+        entityId: r.id,
+        type: 'request.cancel',
+        label: `Cancel ${r.kind} request`,
+        payload: { requestKind: r.kind, reason: 'Cancelled by student' },
+      });
+      this.sync.scheduleDebouncedSync();
+      await this.auth.notify('Request cancelled & queued');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async endorse(r: DisplayRequest): Promise<void> {
-    await this.requestsRepo.applyLocalStatus(r.id, r.kind, 'endorsed', this.auth.userName());
-    await this.outbox.enqueue({
-      entityType: 'request',
-      entityId: r.id,
-      type: 'request.endorse',
-      label: `Endorse ${r.kind} request`,
-      payload: { requestKind: r.kind, action: 'endorse', remarks: 'Endorsed by OIC' },
-    });
-    this.sync.scheduleDebouncedSync();
-    await this.auth.notify('Request endorsed & queued');
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.requestsRepo.applyLocalStatus(r.id, r.kind, 'endorsed', this.auth.userName());
+      await this.outbox.enqueue({
+        entityType: 'request',
+        entityId: r.id,
+        type: 'request.endorse',
+        label: `Endorse ${r.kind} request`,
+        payload: { requestKind: r.kind, action: 'endorse', remarks: 'Endorsed by OIC' },
+      });
+      this.sync.scheduleDebouncedSync();
+      await this.auth.notify('Request endorsed & queued');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async decline(r: DisplayRequest): Promise<void> {
-    await this.requestsRepo.applyLocalStatus(r.id, r.kind, 'rejected', this.auth.userName());
-    await this.outbox.enqueue({
-      entityType: 'request',
-      entityId: r.id,
-      type: 'request.endorse',
-      label: `Decline ${r.kind} request`,
-      payload: { requestKind: r.kind, action: 'reject', remarks: 'Declined by OIC' },
-    });
-    this.sync.scheduleDebouncedSync();
-    await this.auth.notify('Request declined & queued');
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.requestsRepo.applyLocalStatus(r.id, r.kind, 'rejected', this.auth.userName());
+      await this.outbox.enqueue({
+        entityType: 'request',
+        entityId: r.id,
+        type: 'request.endorse',
+        label: `Decline ${r.kind} request`,
+        payload: { requestKind: r.kind, action: 'reject', remarks: 'Declined by OIC' },
+      });
+      this.sync.scheduleDebouncedSync();
+      await this.auth.notify('Request declined & queued');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async respondSwap(r: DisplayRequest, action: 'agree' | 'decline'): Promise<void> {
-    if (!this.api) return;
+    if (this.busy() || !this.api) return;
+    this.busy.set(true);
     try {
       await firstValueFrom(
         this.api.patch<{ action: 'agree' | 'decline' }, SwapRequestDto>(
@@ -192,6 +212,8 @@ export class RequestsPage {
       );
     } catch (err) {
       await this.auth.notify(err instanceof Error ? err.message : 'Unable to respond to swap');
+    } finally {
+      this.busy.set(false);
     }
   }
 

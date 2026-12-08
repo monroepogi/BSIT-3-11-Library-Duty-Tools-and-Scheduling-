@@ -370,7 +370,7 @@ export class HomePage implements OnInit {
   }
 
   async requestShift(dateItem: AvailableShiftDateDto): Promise<void> {
-    if (!this.api) return;
+    if (this.scheduleBusy() || !this.api) return;
     this.scheduleBusy.set(true);
     this.scheduleError.set(null);
     this.scheduleFeedback.set(null);
@@ -397,7 +397,7 @@ export class HomePage implements OnInit {
   }
 
   async cancelApplication(appId: string): Promise<void> {
-    if (!this.api) return;
+    if (this.scheduleBusy() || !this.api) return;
     this.scheduleBusy.set(true);
     this.scheduleError.set(null);
     this.scheduleFeedback.set(null);

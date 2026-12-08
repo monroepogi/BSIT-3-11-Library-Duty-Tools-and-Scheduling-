@@ -4,7 +4,7 @@
   </ion-refresher>
   <ion-header class="ion-no-border vits-scroll-header">
     <ion-toolbar>
-      <ion-buttons slot="start"><ion-back-button></ion-back-button></ion-buttons>
+      <ion-buttons slot="start"><ion-back-button defaultHref="/"></ion-back-button></ion-buttons>
       <ion-title>Visitor's Log</ion-title>
     </ion-toolbar>
   </ion-header>
@@ -51,11 +51,11 @@
           <div class="vits-muted">Removed: {{ e.deleteReason }}</div>
         } @else if (e.active) {
           <div class="vits-row">
-            <ion-button size="small" (click)="completeActive(e)">
+            <ion-button size="small" [disabled]="busy()" (click)="completeActive(e)">
               {{ e.badgeKind === 'Visitor' ? 'Check out' : 'Mark returned' }}
             </ion-button>
             @if (auth.role() === 'OIC') {
-              <ion-button size="small" fill="outline" color="danger" (click)="softDelete(e)">
+              <ion-button size="small" fill="outline" color="danger" [disabled]="busy()" (click)="softDelete(e)">
                 Remove
               </ion-button>
             }
@@ -64,7 +64,7 @@
           <div class="vits-row">
             <span class="vits-chip ok">{{ e.badgeKind === 'Visitor' ? 'Checked out' : 'Returned' }}</span>
             @if (auth.role() === 'OIC') {
-              <ion-button size="small" fill="outline" color="danger" (click)="softDelete(e)">
+              <ion-button size="small" fill="outline" color="danger" [disabled]="busy()" (click)="softDelete(e)">
                 Remove
               </ion-button>
             }

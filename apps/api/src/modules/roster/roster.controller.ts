@@ -399,8 +399,8 @@ export class RosterController {
     );
     const requiresOicApproval = daysUntilShift > 2;
 
-    const approvedCount = this.countApprovedApplications(avail.id);
-    if (approvedCount >= avail.slotsTotal) {
+    const approvedCount = this.countApprovedApplications(avail);
+    if (approvedCount >= Math.min(6, avail.slotsTotal || 6)) {
       throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'All 6 slots for this daily batch are already filled.');
     }
 
@@ -687,8 +687,8 @@ export class RosterController {
       if (!avail) {
         throw new VitsHttpException(404, 'RESOURCE_NOT_FOUND', 'Associated shift date no longer exists.');
       }
-      const approvedCount = this.countApprovedApplications(avail.id);
-      if (approvedCount >= avail.slotsTotal) {
+      const approvedCount = this.countApprovedApplications(avail);
+      if (approvedCount >= Math.min(6, avail.slotsTotal || 6)) {
         throw new VitsHttpException(409, 'CONFLICT_STATE_TRANSITION', 'All slots for this shift date are already filled.');
       }
 
@@ -758,18 +758,34 @@ export class RosterController {
     return { application: app, createdShift };
   }
 
-  private countApprovedApplications(availableDateId: string): number {
-    return this.store.shiftApplications.filter(
-      (a) => a.availableDateId === availableDateId && a.status === 'approved',
+  private countApprovedApplications(avail: AvailableShiftDateDto): number {
+    const shiftById = new Map(this.store.shifts.map((s) => [s.id, s]));
+    const approvedAppsCount = this.store.shiftApplications.filter((a) => {
+      if (a.availableDateId !== avail.id || a.status !== 'approved') return false;
+      if (a.shiftDate !== avail.shiftDate) return false;
+      if (a.shiftId) {
+        const linkedShift = shiftById.get(a.shiftId);
+        if (linkedShift && (linkedShift.shiftDate !== avail.shiftDate || linkedShift.status === 'cancelled')) {
+          return false;
+        }
+      }
+      return true;
+    }).length;
+    const activeShiftsCount = this.store.shifts.filter(
+      (s) => s.shiftDate === avail.shiftDate && s.status !== 'cancelled',
     ).length;
+    return Math.max(approvedAppsCount, activeShiftsCount);
   }
 
   private hydrateAvailableDateCounts(
     d: AvailableShiftDateDto,
     user: UserProfileDto,
   ): AvailableShiftDateDto {
-    const apps = this.store.shiftApplications.filter((a) => a.availableDateId === d.id);
-    const slotsTaken = apps.filter((a) => a.status === 'approved').length;
+    const slotsTotal = Math.min(6, d.slotsTotal || 6);
+    const apps = this.store.shiftApplications.filter(
+      (a) => a.availableDateId === d.id && a.shiftDate === d.shiftDate,
+    );
+    const slotsTaken = this.countApprovedApplications(d);
     const pendingCount = apps.filter((a) => a.status === 'pending').length;
     const myApp =
       user.role === 'student'
@@ -777,6 +793,7 @@ export class RosterController {
         : null;
     return {
       ...d,
+      slotsTotal,
       slotsTaken,
       pendingCount,
       myApplicationId: myApp?.id ?? null,

@@ -30,6 +30,7 @@ export class ShiftDetailPage {
   private readonly nav = inject(NavController);
 
   private readonly shiftId = signal('');
+  readonly busy = signal(false);
   readonly shift = computed(() => this.shiftsRepo.getById(this.shiftId()));
 
   constructor() {
@@ -45,6 +46,7 @@ export class ShiftDetailPage {
   }
 
   async signoffShift(): Promise<void> {
+    if (this.busy()) return;
     const s = this.shift();
     const user = this.auth.currentUser();
     if (!s || !user) return;
@@ -52,15 +54,20 @@ export class ShiftDetailPage {
       await this.auth.notify("OIC can only sign off shifts scheduled for today's date.");
       return;
     }
-    await this.shiftsRepo.applyLocalSignoff(s.id, user.fullName, 'Signed off by OIC.');
-    await this.outbox.enqueue({
-      entityType: 'shift',
-      entityId: s.id,
-      type: 'shift.signoff',
-      label: `Sign off shift (${s.userFullName})`,
-      payload: { remarks: 'Signed off by OIC.' },
-    });
-    await this.auth.notify(this.auth.isOffline() ? 'Sign-off queued offline' : 'Shift signed off');
-    this.sync.scheduleDebouncedSync(100);
+    this.busy.set(true);
+    try {
+      await this.shiftsRepo.applyLocalSignoff(s.id, user.fullName, 'Signed off by OIC.');
+      await this.outbox.enqueue({
+        entityType: 'shift',
+        entityId: s.id,
+        type: 'shift.signoff',
+        label: `Sign off shift (${s.userFullName})`,
+        payload: { remarks: 'Signed off by OIC.' },
+      });
+      await this.auth.notify(this.auth.isOffline() ? 'Sign-off queued offline' : 'Shift signed off');
+      this.sync.scheduleDebouncedSync(100);
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

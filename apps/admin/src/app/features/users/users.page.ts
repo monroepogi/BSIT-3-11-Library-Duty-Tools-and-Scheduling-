@@ -155,6 +155,7 @@ const SAMPLE_JSON = JSON.stringify(
                       class="admin-btn sm"
                       [class.danger]="u.active"
                       [class.success]="!u.active"
+                      [disabled]="saving()"
                       (click)="toggleActive(u)"
                     >
                       {{ u.active ? 'Deactivate' : 'Reactivate' }}
@@ -502,6 +503,7 @@ export class UsersPage implements OnInit {
   }
 
   async saveUser(): Promise<void> {
+    if (this.saving()) return;
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -571,12 +573,16 @@ export class UsersPage implements OnInit {
   }
 
   async toggleActive(u: UserProfileDto): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
     try {
       await this.api.updateUser(u.id, { active: !u.active });
       this.feedback.set(`${u.fullName} is now ${!u.active ? 'active' : 'deactivated'}.`);
       await this.load();
     } catch (err) {
       this.error.set(this.auth.extractErrorMessage(err));
+    } finally {
+      this.saving.set(false);
     }
   }
 
@@ -613,6 +619,7 @@ export class UsersPage implements OnInit {
   }
 
   async confirmImport(): Promise<void> {
+    if (this.saving()) return;
     this.saving.set(true);
     try {
       const res = await this.api.importUsersCsv(this.importPreview());
