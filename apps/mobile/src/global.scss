@@ -162,8 +162,8 @@ app-scan .vits-frame { width: min(65%, 220px); aspect-ratio: 1; border: 3px soli
   .calendar-redesign :is(button.vits-cal-day, .sw-calendar button) { min-height: 56px !important; border-radius: 9px !important; }
 }
 
-.interaction-backdrop { position: fixed; inset: 0; background: rgba(8,11,24,0.65); z-index: 900; animation: vitsFade .18s ease both; backdrop-filter: blur(4px); }
-.interaction-sheet { position: fixed; z-index: 901; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 540px); max-height: 82dvh; overflow: auto; box-sizing: border-box; padding: 14px 22px calc(32px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; box-shadow: 0 -12px 60px rgba(0,0,0,0.35); animation: vitsSheet .28s cubic-bezier(.2,.8,.2,1) both; overscroll-behavior: contain; }
+.interaction-backdrop { position: fixed; inset: 0; background: rgba(8,11,24,0.65); z-index: 1100; animation: vitsFade .18s ease both; backdrop-filter: blur(4px); }
+.interaction-sheet { position: fixed; z-index: 1101; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 540px); max-height: 84dvh; overflow: auto; box-sizing: border-box; padding: 14px 22px calc(116px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; box-shadow: 0 -12px 60px rgba(0,0,0,0.35); animation: vitsSheet .28s cubic-bezier(.2,.8,.2,1) both; overscroll-behavior: contain; }
 .sheet-handle { height: 5px; width: 40px; border-radius: 8px; background: #8992a5; margin: 0 auto 8px; }
 .capacity-meter { height: 10px; background: rgba(139,150,179,0.25); border-radius: 20px; overflow: hidden; margin: 8px 0; }
 .capacity-meter i { display: block; height: 100%; background: #526dff; border-radius: 20px; transition: width .4s ease; }
@@ -203,14 +203,14 @@ html:not([data-vits-theme='dark']) ion-buttons ion-button { color: #171b2b; --co
 
 html:not([data-vits-theme='dark']) .sw-top .sw-brand { display: block; }
 html:not([data-vits-theme='dark']) .sw-top .sw-brand-dark { display: none; }
-html:not([data-vits-theme='dark']) .sw-welcome { background: #fff !important; color: #171b2b !important; border: 1px solid #dce2ef; box-shadow: none; border-radius: 22px; }
+html:not([data-vits-theme='dark']) .sw-welcome { background: #fff !important; color: #171b2b !important; border: 1px solid #dce2ef; box-shadow: none; border-radius: 22px !important; }
 html:not([data-vits-theme='dark']) .sw-welcome h1 { color: #171b2b !important; }
 html:not([data-vits-theme='dark']) .sw-welcome small { color: #0F299F !important; }
 html:not([data-vits-theme='dark']) .sw-welcome p { color: #525b70 !important; }
 html:not([data-vits-theme='dark']) .sw-welcome-art { background: #e9edff !important; }
 html:not([data-vits-theme='dark']) .sw-welcome-art ion-icon { color: #0F299F !important; }
 html:not([data-vits-theme='dark']) .sw-hero,
-html:not([data-vits-theme='dark']) .oic-hero { background: #0F299F !important; color: #fff !important; border: 0; border-radius: 22px; }
+html:not([data-vits-theme='dark']) .oic-hero { background: #0F299F !important; color: #fff !important; border: 0 !important; margin-top: 0 !important; border-radius: 22px; }
 html:not([data-vits-theme='dark']) .sw-hero p,
 html:not([data-vits-theme='dark']) .sw-hero small,
 html:not([data-vits-theme='dark']) .oic-hero p { color: #e9edff !important; }
@@ -303,6 +303,17 @@ html[data-vits-theme='dark'] ion-buttons ion-button { color: #f3f5ff; --color: #
 
 html[data-vits-theme='dark'] .sw-top .sw-brand { display: none; }
 html[data-vits-theme='dark'] .sw-top .sw-brand-dark { display: block; width: 112px; height: 56px; object-fit: contain; }
+html[data-vits-theme='dark'] .student-workspace,
+html[data-vits-theme='dark'] .student-detail,
+html[data-vits-theme='dark'] .vits-page,
+html[data-vits-theme='dark'] .vits-page :is(h1, h2, h3, h4, strong, label, .vits-heading),
+html[data-vits-theme='dark'] .student-workspace :is(h1, h2, h3, h4, strong),
+html[data-vits-theme='dark'] .sw-alert,
+html[data-vits-theme='dark'] .sw-alert :is(strong, small, p),
+html[data-vits-theme='dark'] .vits-cal-header strong { color: #f3f5ff !important; }
+html[data-vits-theme='dark'] .welcome-art { background: linear-gradient(145deg, #161d38 0%, #191d29 55%, #261b3a 100%) !important; }
+html[data-vits-theme='dark'] .welcome-brand :is(h1, p, span) { color: #f3f5ff !important; }
+html[data-vits-theme='dark'] .unlock-shell :is(h1, p, strong) { color: #f3f5ff !important; }
 html[data-vits-theme='dark'] .welcome-form { background: #191d29; color: #f3f5ff; border: 1px solid #2e3548; }
 html[data-vits-theme='dark'] .welcome-form :is(h1, p) { color: #f3f5ff; }
 html[data-vits-theme='dark'] .welcome-toggle { color: #91a7ff; }
@@ -318,11 +329,17 @@ html[data-vits-theme='dark'] .vits-page .detail-intro :is(h1, p, span) { color: 
 html[data-vits-theme='dark'] .sw-welcome,
 html[data-vits-theme='dark'] .sw-hero,
 html[data-vits-theme='dark'] .oic-hero {
-  background: linear-gradient(145deg, #1b2f8a, #17214d) !important; color: #ffffff !important; border: 1px solid #3b53b8;
+  background: linear-gradient(145deg, #1b2f8a, #17214d) !important; color: #ffffff !important; border: 1px solid #3b53b8 !important; margin-top: 0 !important; border-radius: 24px !important;
 }
 html[data-vits-theme='dark'] .sw-welcome :is(h1, p, small),
-html[data-vits-theme='dark'] .sw-hero :is(h2, p, small),
+html[data-vits-theme='dark'] .sw-hero :is(h2, p, small, span),
 html[data-vits-theme='dark'] .oic-hero :is(h1, p, small) { color: #ffffff !important; }
+html[data-vits-theme='dark'] .sw-ring strong { background: #19245e !important; color: #ffffff !important; }
+html[data-vits-theme='dark'] .vits-page :is(ion-input, ion-textarea, ion-select) input,
+html[data-vits-theme='dark'] .vits-page :is(ion-input, ion-textarea) textarea,
+html[data-vits-theme='dark'] .student-note textarea,
+html[data-vits-theme='dark'] .vits-msg-select,
+html[data-vits-theme='dark'] .vits-msg-input { background: #131722 !important; color: #f3f5ff !important; border-color: #3a4158 !important; }
 html[data-vits-theme='dark'] .sw-round { background: #232838; color: #dce5ff; border: 1px solid #384057; }
 html[data-vits-theme='dark'] .sw-switch,
 html[data-vits-theme='dark'] .sw-times div,

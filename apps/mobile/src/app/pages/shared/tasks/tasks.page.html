@@ -49,15 +49,7 @@
     </ion-button>
 
     @if (showForm()) {
-      <div
-        class="interaction-backdrop"
-        role="button"
-        tabindex="0"
-        (click)="toggleForm()"
-        (keyup.enter)="toggleForm()"
-      ></div>
-      <div class="interaction-sheet vits-stack" role="dialog" aria-label="New duty entry">
-        <div class="sheet-handle"></div>
+      <div class="vits-card vits-stack" role="region" aria-label="New duty entry">
         <div class="vits-row">
           <strong>New Duty Log Entry</strong>
           <ion-button fill="clear" size="small" (click)="toggleForm()">Close</ion-button>

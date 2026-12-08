@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadApiConfig } from '../../common/config';
 import type { QueryExecutor } from '../../database/dual-supabase.service';
+import { InMemoryApiStore } from '../../repositories/in-memory.store';
 import { AnalyticsService } from './analytics.controller';
 import { WarehousePoolService } from './warehouse-pool.service';
 
@@ -106,6 +107,31 @@ describe('AnalyticsService OLAP Query Mappings (Phase 2)', () => {
     expect(sec.grain).toBe('week');
     expect(sec.rows[0].period).toBe('2026-W48');
     expect(executedQueries.some((q) => q.sql.includes("'-W'"))).toBe(true);
+
+    await pool.onModuleDestroy();
+  });
+
+  it('falls back gracefully to InMemoryApiStore when dw schema tables are absent', async () => {
+    const failingExecutor: QueryExecutor = {
+      async query() {
+        throw new Error('relation "dw.etl_runs" does not exist');
+      },
+    };
+    const pool = WarehousePoolService.createForTesting(loadApiConfig(), failingExecutor);
+    const store = new InMemoryApiStore();
+    const svc = new AnalyticsService(pool, store);
+
+    const freshness = await svc.getFreshness();
+    expect(freshness.configured).toBe(true);
+    expect(freshness.lastRunStatus).toBe('success');
+
+    const comp = await svc.getCompliance();
+    expect(comp.configured).toBe(true);
+    expect(comp.students.length).toBeGreaterThanOrEqual(2);
+    expect((await svc.getSections(undefined, undefined, 'day')).configured).toBe(true);
+    expect((await svc.getRequestFunnel()).configured).toBe(true);
+    expect((await svc.getVisitorTraffic()).configured).toBe(true);
+    expect((await svc.getAttendanceIntegrity()).configured).toBe(true);
 
     await pool.onModuleDestroy();
   });
